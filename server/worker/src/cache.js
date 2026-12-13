@@ -1,7 +1,18 @@
 // Caché del Worker. Si una fuente falla, se devuelve el último dato bueno con su hora.
-/** Caché del sistema: caches.default en Cloudflare; en Deno Deploy, una caché con nombre. */
+/**
+ * Caché del sistema: caches.default en Cloudflare. En Netlify (Node) no existe, así que se usa una
+ * caché en memoria; además, la CDN de Netlify guarda cada respuesta (ver netlify/functions/api.mjs).
+ */
+const memory = new Map();
+const memoryStore = {
+  async match(url) { const t = memory.get(url); return t == null ? undefined : new Response(t); },
+  async put(url, res) { memory.set(url, await res.text()); if (memory.size > 500) memory.delete(memory.keys().next().value); },
+};
+
 export async function store() {
-  return globalThis.caches?.default ?? (await caches.open('studio'));
+  if (globalThis.caches?.default) return caches.default;
+  if (globalThis.caches?.open) return caches.open('studio');
+  return memoryStore;
 }
 
 export async function cached(ctx, key, ttlSec, fn) {

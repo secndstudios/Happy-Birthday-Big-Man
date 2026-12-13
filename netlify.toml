@@ -1,0 +1,8 @@
+# Segundo servidor de Studio (ver server/netlify). Solo publica la función; la app va aparte.
+[build]
+  publish = "server/netlify/public"
+  functions = "server/netlify/functions"
+  command = "echo sin compilacion"
+
+[functions]
+  node_bundler = "esbuild"

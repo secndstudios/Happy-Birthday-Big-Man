@@ -13,6 +13,6 @@ object Config {
      */
     val API_URLS = listOf(
         "https://studio-api.unmasked756.workers.dev",
-        "https://DENO_DEPLOY_URL", // TODO: dirección de Deno Deploy cuando Imanol cree el proyecto.
-    ).filter { !it.contains("DENO_DEPLOY_URL") }
+        "https://NETLIFY_URL", // Netlify: se rellena al crear el sitio.
+    ).filter { !it.contains("NETLIFY_URL") }
 }
