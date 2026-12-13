@@ -33,7 +33,7 @@ class Prefs(ctx: Context) {
         /** Canales que vienen puestos (ids comprobados el 13-12-2026 con su RSS). */
         val DEFAULT_CHANNELS = listOf(
             Channel("UCXlVmSc-fSgs7EgjRZWtr7w", "Sergio Basket", "Vlogs y análisis de baloncesto"),
-            Channel("UCp-TRpwgCqVCvAnZp1D_YXg", "Baskonia", "Canal oficial del club"),
+            Channel("UCrkn0dyOSygXOzTwiOKBs8Q", "Baskonia", "Canal oficial del club"),
             Channel("UCjZh7FzztNo3up7mD75DAiQ", "Liga Endesa", "Resúmenes y mejores jugadas de la ACB"),
             Channel("UCGr3nR_XH9r6E5b09ZJAT9w", "EuroLeague", "Canal oficial de la Euroliga"),
             Channel("UCWJ2lWNubArHWmf3FIHbfcQ", "NBA", "Canal oficial de la NBA"),
@@ -88,7 +88,8 @@ class Prefs(ctx: Context) {
             val raw = sp.getString("chans", null) ?: return DEFAULT_CHANNELS
             return runCatching {
                 val a = JSONArray(raw)
-                List(a.length()) { a.getJSONObject(it).let { o -> Channel(o.getString("id"), o.getString("name"), o.optString("sub")) } }
+                // El primer canal del Baskonia que venía puesto no era el oficial: se cambia solo.
+                List(a.length()) { a.getJSONObject(it).let { o -> Channel(o.getString("id").replace("UCp-TRpwgCqVCvAnZp1D_YXg", "UCrkn0dyOSygXOzTwiOKBs8Q"), o.getString("name"), o.optString("sub")) } }
             }.getOrDefault(DEFAULT_CHANNELS)
         }
         set(v) {

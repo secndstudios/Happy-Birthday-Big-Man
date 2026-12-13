@@ -17,7 +17,7 @@ const prev = async (name) => { try { const r = await fetch(PAGES + '/api/' + nam
 const step = async (name, f) => { try { await f(); console.log('ok', name); } catch (e) { console.log('ERROR', name, e.message); } };
 
 // Canales que vienen puestos en la app (sus vídeos van por RSS, sin cuota).
-const CHANNELS = ['UCXlVmSc-fSgs7EgjRZWtr7w', 'UCp-TRpwgCqVCvAnZp1D_YXg', 'UCjZh7FzztNo3up7mD75DAiQ', 'UCGr3nR_XH9r6E5b09ZJAT9w', 'UCWJ2lWNubArHWmf3FIHbfcQ'];
+const CHANNELS = ['UCXlVmSc-fSgs7EgjRZWtr7w', 'UCrkn0dyOSygXOzTwiOKBs8Q', 'UCjZh7FzztNo3up7mD75DAiQ', 'UCGr3nR_XH9r6E5b09ZJAT9w', 'UCWJ2lWNubArHWmf3FIHbfcQ'];
 
 const season = EL.seasonCode();
 let games = [];
