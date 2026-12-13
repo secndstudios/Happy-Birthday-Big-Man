@@ -60,15 +60,22 @@ await step('seasons', async () => {
   await save('seasons.json', { updated: iso(), played: played.length, players: EL.seasonFromBoxes(boxes) });
 });
 
-// Bolsa: cada 30 min con la bolsa de Nueva York abierta y cada 3 h con ella cerrada,
-// para no pasar de las 800 consultas diarias del plan gratis (el Worker gasta las suyas).
+// Bolsa: cada valor se renueva cada 30 min con la bolsa de Nueva York abierta y cada 3 h con ella cerrada.
+// Como mucho 7 por pasada (el plan gratis permite 8 consultas por minuto y 800 al día).
 await step('quotes', async () => {
-  const old = await prev('quotes.json');
-  const age = old?.updated ? now - Date.parse(old.updated) : Infinity;
-  const due = age > (usMarketOpen() ? 30 : 180) * 60e3;
-  if (!env.TWELVE_DATA_KEY || !due) return old ? save('quotes.json', old) : null;
-  const symbols = Object.keys(KNOWN);
-  await save('quotes.json', { updated: iso(), delayed: true, quotes: await fetchQuotes(env, symbols) });
+  const old = (await prev('quotes.json')) || { quotes: [], fetched: {} };
+  const fetched = old.fetched || {};
+  const bySym = Object.fromEntries((old.quotes || []).map((x) => [x.id, x]));
+  const every = (usMarketOpen() ? 30 : 180) * 60e3;
+  const due = Object.keys(KNOWN).filter((s) => !fetched[s] || now - Date.parse(fetched[s]) > every)
+    .sort((x, y) => (Date.parse(fetched[x] || 0) || 0) - (Date.parse(fetched[y] || 0) || 0)).slice(0, 7);
+  if (env.TWELVE_DATA_KEY && due.length) {
+    for (const quote of await fetchQuotes(env, due)) { bySym[quote.id] = quote; fetched[quote.id] = iso(); }
+  }
+  const quotes = Object.keys(KNOWN).map((s) => bySym[s]).filter(Boolean);
+  if (!quotes.length) return;
+  const oldest = Object.values(fetched).sort()[0] || iso();
+  await save('quotes.json', { updated: oldest, delayed: true, fetched, quotes });
 });
 
 await step('videos', async () => {

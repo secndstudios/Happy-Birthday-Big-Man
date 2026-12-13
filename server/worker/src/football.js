@@ -55,8 +55,10 @@ const footballData = {
     return (j.matches || []).map(mapMatch);
   },
   async fixtures(env) {
-    const [next, last] = await Promise.all([this.matches(env, 'status=SCHEDULED,TIMED&limit=5'), this.matches(env, 'status=FINISHED&limit=3')]);
-    return [...last, ...next];
+    // Próximos 60 días (con «limit» la API devuelve los más lejanos) y los 3 últimos resultados.
+    const day = (d) => new Date(Date.now() + d * 86400e3).toISOString().slice(0, 10);
+    const [next, last] = await Promise.all([this.matches(env, 'dateFrom=' + day(0) + '&dateTo=' + day(60)), this.matches(env, 'status=FINISHED&limit=3')]);
+    return [...last, ...next.filter((m) => m.status !== 'FINISHED').slice(0, 5)];
   },
   async live(env) {
     const today = new Date().toISOString().slice(0, 10);

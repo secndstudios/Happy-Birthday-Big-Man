@@ -83,10 +83,27 @@ async function route(url, env, ctx) {
     if (!env.TWELVE_DATA_KEY) return json({ error: 'Falta la clave de Twelve Data' }, 503, 0);
     const symbols = (q.get('symbols') || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean).slice(0, 20);
     if (!symbols.length) return json({ quotes: [] });
-    // 15 min con la bolsa abierta; 2 h con la bolsa cerrada (gasta menos consultas).
-    const ttl = usMarketOpen() ? 900 : 7200;
-    const r = await cached(ctx, 'q-' + symbols.slice().sort().join(','), ttl, () => fetchQuotes(env, symbols).then((quotes) => ({ quotes })));
-    return json(out(r, { delayed: true }), 200, 300);
+    // Cada valor se guarda por separado. El plan gratis permite 8 consultas por minuto, así que en cada
+    // petición se renuevan como mucho 7 (los más viejos) y el resto se sirve de la caché.
+    const ttl = (usMarketOpen() ? 900 : 7200) * 1000;
+    const cache = caches.default;
+    const keyOf = (s) => 'https://studio-cache.internal/q1-' + encodeURIComponent(s);
+    const now = Date.now();
+    const entries = await Promise.all(symbols.map(async (s) => { const r = await cache.match(keyOf(s)); return r ? r.json() : null; }));
+    const stale = symbols.map((s, i) => [s, entries[i]?.at || 0]).filter(([, at]) => now - at > ttl).sort((a, b) => a[1] - b[1]).slice(0, 7).map(([s]) => s);
+    if (stale.length) {
+      try {
+        for (const quote of await fetchQuotes(env, stale)) {
+          const i = symbols.indexOf(quote.id);
+          if (i < 0) continue;
+          entries[i] = { at: now, quote };
+          ctx.waitUntil(cache.put(keyOf(quote.id), new Response(JSON.stringify(entries[i]), { headers: { 'Cache-Control': 'max-age=604800' } })));
+        }
+      } catch (e) { /* se sirve lo último que haya */ }
+    }
+    const got = entries.filter(Boolean);
+    const at = got.length ? Math.min(...got.map((e) => e.at)) : now;
+    return json({ updated: new Date(at).toISOString(), delayed: true, quotes: got.map((e) => e.quote) }, 200, 60);
   }
 
   if (p === '/series') {
