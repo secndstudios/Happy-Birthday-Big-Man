@@ -43,8 +43,25 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
 
     private val main = Handler(Looper.getMainLooper())
     private val pool = Executors.newFixedThreadPool(4)
-    /** Si el Worker no responde, durante 5 min se va directo a la copia (sin esperar 6 s cada vez). */
+    /** Si el Worker no responde, durante 5 min se va directo a la copia (sin esperar cada vez). */
     @Volatile private var workerDownUntil = 0L
+    @Volatile private var workerOkUntil = 0L
+    private val probeLock = Any()
+    private val probePool = Executors.newSingleThreadExecutor()
+
+    /** Una sola comprobación rápida (3 s como mucho), compartida por todas las peticiones. */
+    private fun workerUp(): Boolean {
+        synchronized(probeLock) {
+            val now = System.currentTimeMillis()
+            if (now < workerOkUntil) return true
+            if (now < workerDownUntil) return false
+            val f = probePool.submit<String> { Net.get(Config.API_URL + "/health", 3_000) }
+            val ok = runCatching { f.get(3, java.util.concurrent.TimeUnit.SECONDS) }.isSuccess
+            if (!ok) f.cancel(true)
+            if (ok) workerOkUntil = now + 5 * 60_000L else workerDownUntil = now + 5 * 60_000L
+            return ok
+        }
+    }
     private val dir = File(ctx.filesDir, "datos").apply { mkdirs() }
     private val inflight = HashSet<String>()
     private val mem = HashMap<String, Entry>()
@@ -77,13 +94,13 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
         pool.execute {
             val result = runCatching {
                 val toWorker = url.startsWith(Config.API_URL)
-                if (toWorker && fallback != null && System.currentTimeMillis() < workerDownUntil) return@runCatching fallback()
+                if (toWorker && fallback != null && !workerUp()) return@runCatching fallback()
                 try {
                     Net.get(url, if (toWorker) 6_000 else 12_000)
                 } catch (h: HttpError) {
                     if (h.code == 404) MISSING else if (fallback != null) fallback() else throw h
                 } catch (io: IOException) {
-                    if (url.startsWith(Config.API_URL)) workerDownUntil = System.currentTimeMillis() + 5 * 60_000L
+                    if (url.startsWith(Config.API_URL)) { workerDownUntil = System.currentTimeMillis() + 5 * 60_000L; workerOkUntil = 0L }
                     fallback?.invoke() ?: throw io
                 }
             }
