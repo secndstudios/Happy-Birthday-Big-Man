@@ -13,6 +13,6 @@ object Config {
      */
     val API_URLS = listOf(
         "https://studio-api.unmasked756.workers.dev",
-        "https://NETLIFY_URL", // Netlify: se rellena al crear el sitio.
-    ).filter { !it.contains("NETLIFY_URL") }
+        "https://studio-imanol.netlify.app", // Netlify (segundo servidor)
+    )
 }

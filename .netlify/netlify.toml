@@ -1,0 +1,31 @@
+plugins = []
+functionsDirectory = "C:\\dev\\studio\\server\\netlify\\functions"
+functionsDirectoryOrigin = "config-v1"
+headers = []
+redirects = []
+
+[functions]
+
+[functions."*"]
+node_bundler = "esbuild"
+
+[build]
+publish = "C:\\dev\\studio\\server\\netlify\\public"
+publishOrigin = "config"
+commandOrigin = "config"
+command = "echo sin compilacion"
+functions = "C:\\dev\\studio\\server\\netlify\\functions"
+
+[build.environment]
+
+[build.processing]
+
+[build.processing.css]
+
+[build.processing.html]
+
+[build.processing.images]
+
+[build.processing.js]
+
+[build.services]
