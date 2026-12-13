@@ -179,6 +179,7 @@ object Parsers {
                 freeTv = if (f.has("freeTv") && !f.isNull("freeTv")) f.optBoolean("freeTv") else null,
                 homeScore = f.int("homeScore"),
                 awayScore = f.int("awayScore"),
+                code = f.int("code"),
             )
         }.sortedBy { it.time }
         return Timed(list, time(root.str("updated")), root.optBoolean("sample", false))

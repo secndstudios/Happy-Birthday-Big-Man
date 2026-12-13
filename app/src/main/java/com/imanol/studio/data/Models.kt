@@ -117,6 +117,8 @@ data class Fixture(
     val freeTv: Boolean?,
     val homeScore: Int? = null,
     val awayScore: Int? = null,
+    /** Código del partido en la Euroliga (para leer el marcador directamente). */
+    val code: Int? = null,
 )
 
 /** Un dato con la hora a la que se obtuvo, para enseñar «actualizado a las HH:MM». */

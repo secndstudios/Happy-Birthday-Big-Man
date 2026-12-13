@@ -87,7 +87,6 @@ class AlertsWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params)
     private val st by lazy { applicationContext.getSharedPreferences("avisos", Context.MODE_PRIVATE) }
 
     override fun doWork(): Result {
-        if (Config.API_URL.contains("WORKERS_SUBDOMAIN")) return Result.success()
         var again: Long? = null
         runCatching { again = matches() }
         runCatching { market() }
@@ -96,12 +95,16 @@ class AlertsWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params)
         return Result.success()
     }
 
+    /** Del Worker y, si está bloqueado, de la copia en GitHub Pages. */
+    private fun get(path: String, copy: String): String =
+        try { Net.get(Config.API_URL + path, 6_000) } catch (e: java.io.IOException) { Net.get(Config.PAGES_URL + "/api/" + copy) }
+
     private fun mine(team: String) = (team == "baskonia" && prefs.on("favB")) || (team == "alaves" && prefs.on("favA"))
 
     /** Devuelve en cuántos minutos hay que volver a mirar (null si no hace falta antes de 15 min). */
     private fun matches(): Long? {
         if (listOf("aStart", "aFinal", "aQuarter", "aPlayer").none { prefs.on(it) }) return null
-        val games = Parsers.live(Net.get(Config.API_URL + "/live")).data.filter { mine(it.team) }
+        val games = Parsers.live(get("/live", "live.json")).data.filter { mine(it.team) }
         var next: Long? = null
         for (g in games) {
             val key = "g:" + g.id
@@ -120,7 +123,7 @@ class AlertsWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params)
             st.edit().putString(key, g.status + "|" + g.period).apply()
         }
         // Partido que empieza pronto: mirar justo a su hora.
-        val fixtures = Parsers.fixtures(Net.get(Config.API_URL + "/fixtures")).data.filter { mine(it.team) && it.homeScore == null }
+        val fixtures = Parsers.fixtures(get("/fixtures", "fixtures.json")).data.filter { mine(it.team) && it.homeScore == null }
         val now = System.currentTimeMillis()
         fixtures.map { (it.time - now) / 60_000 }.filter { it in 0..60 }.minOrNull()?.let { mins -> next = minOf(next ?: Long.MAX_VALUE, mins + 1) }
         return next
@@ -138,7 +141,7 @@ class AlertsWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params)
     /** Bolsa: un aviso al día por valor fijado que suba o baje más de un 2 %. */
     private fun market() {
         if (!prefs.on("aMarket") || prefs.pins.isEmpty()) return
-        val quotes = Parsers.quotes(Net.get(Config.API_URL + "/quotes?symbols=" + URLEncoder.encode(prefs.pins.joinToString(","), "UTF-8"))).data
+        val quotes = Parsers.quotes(get("/quotes?symbols=" + URLEncoder.encode(prefs.pins.joinToString(","), "UTF-8"), "quotes.json")).data
         val today = java.time.LocalDate.now().toString()
         for (q in quotes) {
             if (abs(q.pct) < 2) continue

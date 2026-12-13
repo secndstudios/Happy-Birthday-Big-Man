@@ -1,8 +1,8 @@
-name: Noticias
+name: Noticias y datos
 
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -37,6 +37,11 @@ jobs:
           curl -sf "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/news.json" -o public/news.json || true
       - name: Generar news.json
         run: node server/news/build-news.mjs
+      - name: Copia de los datos (por si Cloudflare está bloqueado)
+        run: node server/snapshot/build-data.mjs
+        env:
+          TWELVE_DATA_KEY: ${{ secrets.TWELVE_DATA_KEY }}
+          FOOTBALL_DATA_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

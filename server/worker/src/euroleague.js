@@ -43,7 +43,7 @@ export function mapGames(json) {
 
 export function toFixtures(games) {
   return games.map((g) => ({
-    team: 'baskonia', comp: 'Euroliga', home: g.home, away: g.away, time: g.time,
+    team: 'baskonia', comp: 'Euroliga', home: g.home, away: g.away, time: g.time, code: g.gameCode,
     ...(g.played ? { homeScore: g.homeScore, awayScore: g.awayScore } : {}),
   }));
 }

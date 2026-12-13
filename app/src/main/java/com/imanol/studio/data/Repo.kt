@@ -63,15 +63,24 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
         return v
     }
 
-    /** Pide url si lo guardado en key tiene más de ttlMs. Un 404 se guarda como «sin datos». */
-    private fun ensure(key: String, url: String, ttlMs: Long) {
-        if (url.contains("GITHUB_USER") || url.contains("WORKERS_SUBDOMAIN")) return
+    /**
+     * Pide url si lo guardado en key tiene más de ttlMs. Un 404 se guarda como «sin datos».
+     * Si el servidor no responde (red cortada o Cloudflare bloqueado), prueba con fallback:
+     * la copia de GitHub Pages o, para el marcador, la Euroliga directamente.
+     */
+    private fun ensure(key: String, url: String, ttlMs: Long, fallback: (() -> String)? = null) {
         val e = entry(key)
         if (e != null && System.currentTimeMillis() - e.at < ttlMs) return
         if (!inflight.add(key)) return
         pool.execute {
             val result = runCatching {
-                try { Net.get(url) } catch (h: HttpError) { if (h.code == 404) "{\"missing\":true}" else throw h }
+                try {
+                    Net.get(url, if (url.startsWith(Config.API_URL)) 6_000 else 12_000)
+                } catch (h: HttpError) {
+                    if (h.code == 404) MISSING else if (fallback != null) fallback() else throw h
+                } catch (io: IOException) {
+                    fallback?.invoke() ?: throw io
+                }
             }
             main.post {
                 inflight.remove(key)
@@ -90,11 +99,13 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
     }
 
     private fun api(path: String) = Config.API_URL + path
+    private fun copy(name: String): () -> String = { Net.get(Config.PAGES_URL + "/api/" + name) }
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
     private fun safe(s: String) = s.lowercase().replace(Regex("[^a-z0-9]+"), "_").take(60)
     private fun sig(list: List<String>) = Integer.toHexString(list.joinToString(",").hashCode())
 
     private val min = 60_000L
+    private val MISSING = "{" + "\"missing\":true" + "}"
     private fun <T> none() = Timed<List<T>>(emptyList(), 0, false)
 
     override fun news(): Timed<List<NewsItem>> {
@@ -106,7 +117,7 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
         val pins = prefs.pins
         if (pins.isEmpty()) return none()
         val key = "quotes-" + sig(pins)
-        ensure(key, api("/quotes?symbols=" + enc(pins.joinToString(","))), 5 * min)
+        ensure(key, api("/quotes?symbols=" + enc(pins.joinToString(","))), 5 * min, copy("quotes.json"))
         val t = read(key, Parsers::quotes) ?: return none()
         val byId = t.data.associateBy { it.id }
         return t.copy(data = pins.mapNotNull { byId[it] })
@@ -115,8 +126,8 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
     override fun quote(id: String): Quote? {
         quotes().data.firstOrNull { it.id == id }?.let { return it }
         val key = "quote-" + safe(id)
-        ensure(key, api("/quotes?symbols=" + enc(id)), 5 * min)
-        return read(key, Parsers::quotes)?.data?.firstOrNull()
+        ensure(key, api("/quotes?symbols=" + enc(id)), 5 * min, copy("quotes.json"))
+        return read(key, Parsers::quotes)?.data?.firstOrNull { it.id == id }
     }
 
     override fun series(id: String, per: String): DoubleArray? {
@@ -129,7 +140,7 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
     override fun teams(): List<Team> {
         val out = ArrayList<Team>()
         for (t in listOf("baskonia", "alaves")) {
-            ensure("players-$t", api("/players?team=$t"), 24 * 60 * min)
+            ensure("players-$t", api("/players?team=$t"), 24 * 60 * min, copy("players-$t.json"))
             read("players-$t", Parsers::teams)?.let(out::addAll)
         }
         return out
@@ -138,7 +149,9 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
     override fun season(playerId: String): Season? {
         if (playerId.startsWith("al-")) return null
         val key = "player-" + safe(playerId)
-        ensure(key, api("/player?id=" + enc(playerId) + "&comp=euro"), 6 * 60 * min)
+        ensure(key, api("/player?id=" + enc(playerId) + "&comp=euro"), 6 * 60 * min) {
+            org.json.JSONObject(Net.get(Config.PAGES_URL + "/api/seasons.json")).optJSONObject("players")?.optJSONObject(playerId)?.toString() ?: MISSING
+        }
         return read(key) { if (Parsers.isMissing(it)) null else Parsers.season(org.json.JSONObject(it)) }
     }
 
@@ -148,12 +161,13 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
     override fun live(): Timed<List<LiveGame>> {
         // Cada 30 s si hay partido cerca; si no, cada 10 min.
         val soon = fixtures().data.any { kotlin.math.abs(it.time - System.currentTimeMillis()) < 3 * 60 * min }
-        ensure("live.json", api("/live"), if (soon) 30_000L else 10 * min)
+        val fx = fixtures().data
+        ensure("live.json", api("/live"), if (soon) 30_000L else 10 * min) { liveFallback(fx) }
         return read("live.json", Parsers::live) ?: none()
     }
 
     override fun fixtures(): Timed<List<Fixture>> {
-        ensure("fixtures.json", api("/fixtures"), 60 * min)
+        ensure("fixtures.json", api("/fixtures"), 60 * min, copy("fixtures.json"))
         return read("fixtures.json", Parsers::fixtures) ?: none()
     }
 
@@ -161,7 +175,7 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
         val ids = channels.map { it.id }.filter { it.startsWith("UC") }
         if (ids.isEmpty()) return none()
         val key = "videos-" + sig(ids)
-        ensure(key, api("/yt/videos?channels=" + enc(ids.joinToString(","))), 30 * min)
+        ensure(key, api("/yt/videos?channels=" + enc(ids.joinToString(","))), 30 * min, copy("videos.json"))
         return read(key, Parsers::videos) ?: none()
     }
 
@@ -179,6 +193,19 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
         val key = "sym-" + safe(t)
         ensure(key, api("/symbols?q=" + enc(t)), 24 * 60 * min)
         return read(key, Parsers::symbols)
+    }
+
+    /** Copia de GitHub Pages y, si el Baskonia juega ahora, su marcador directo de la Euroliga. */
+    private fun liveFallback(fx: List<Fixture>): String {
+        val snap = runCatching { org.json.JSONObject(Net.get(Config.PAGES_URL + "/api/live.json")) }.getOrNull()
+            ?: org.json.JSONObject().put("games", org.json.JSONArray())
+        val now = System.currentTimeMillis()
+        val g = fx.firstOrNull { it.team == "baskonia" && it.code != null && now > it.time - 30 * min && now < it.time + 180 * min } ?: return snap.toString()
+        val direct = runCatching { EuroDirect.game(g) }.getOrNull() ?: return snap.toString()
+        val games = org.json.JSONArray().put(direct)
+        val old = snap.optJSONArray("games") ?: org.json.JSONArray()
+        for (i in 0 until old.length()) old.optJSONObject(i)?.let { if (it.optString("team") != "baskonia") games.put(it) }
+        return snap.put("games", games).put("updated", java.time.Instant.now().toString()).toString()
     }
 
     override fun refresh() {
