@@ -36,6 +36,8 @@ interface Repo {
     /** null mientras se busca. */
     fun searchChannels(q: String): List<Channel>?
     fun searchSymbols(q: String): List<SymbolHit>?
+    /** La última búsqueda de canales falló (para no quedarse en «Buscando…»). */
+    fun channelSearchFailed(q: String): Boolean
     /** Pide de nuevo lo que haya caducado. */
     fun refresh()
 }
@@ -68,7 +70,7 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
         }
     }
 
-    /** Pide path al primer servidor que responda. */
+    /** Pide path al primer servidor que responda bien (si uno da error, se prueba el siguiente). */
     private fun fromServers(path: String): String {
         var last: IOException? = null
         for (base in Config.API_URLS) {
@@ -76,7 +78,8 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
             try {
                 return Net.get(base + path, 6_000)
             } catch (h: HttpError) {
-                throw h
+                if (h.code == 404) throw h
+                last = h
             } catch (io: IOException) {
                 downUntil[base] = System.currentTimeMillis() + 5 * 60_000L; okUntil.remove(base); last = io
             }
@@ -86,6 +89,7 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
 
     private val dir = File(ctx.filesDir, "datos").apply { mkdirs() }
     private val inflight = HashSet<String>()
+    private val failed = HashSet<String>()
     private val mem = HashMap<String, Entry>()
     private val parsed = HashMap<String, Pair<Entry, Any?>>()
 
@@ -125,6 +129,7 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
             }
             main.post {
                 inflight.remove(key)
+                if (result.isFailure) failed += key else failed -= key
                 result.onSuccess { text ->
                     File(dir, key).writeText(text)
                     mem[key] = Entry(text, System.currentTimeMillis())
@@ -133,7 +138,7 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
                 }.onFailure { err ->
                     val wasOffline = offline
                     offline = err is IOException && err !is HttpError
-                    if (wasOffline != offline) onChange?.invoke()
+                    if (wasOffline != offline || key.startsWith("yt-")) onChange?.invoke()
                 }
             }
         }
@@ -224,6 +229,8 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
         ensure(key, api("/yt/videos?channels=" + enc(ids.joinToString(","))), 30 * min, copy("videos.json"))
         return read(key, Parsers::videos) ?: none()
     }
+
+    override fun channelSearchFailed(q: String): Boolean = ("yt-" + safe(q.trim())) in failed
 
     override fun searchChannels(q: String): List<Channel>? {
         val t = q.trim()

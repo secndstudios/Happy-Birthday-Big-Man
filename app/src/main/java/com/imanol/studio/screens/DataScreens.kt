@@ -280,6 +280,7 @@ class ChannelsScreen(host: Host) : Screen(host) {
             out += block("res-t", gapDp = 18) { ctx -> ctx.text("Resultados", 0.85f, Weight.BOLD, Look.muted).apply { accessibilityHeading() } }
             val res = repo.searchChannels(query)
             when {
+                res == null && repo.channelSearchFailed(query) && !repo.workerBlocked -> out += block("res-wait") { ctx -> ctx.note("No se ha podido buscar ahora mismo. Prueba otra vez en un rato.", 0.85f) }
                 res == null && repo.workerBlocked -> out += block("res-wait") { ctx -> ctx.note("El buscador de canales no funciona ahora mismo: el servidor está bloqueado (pasa durante los partidos de LaLiga). Prueba más tarde. Tus canales y sus vídeos sí funcionan.", 0.85f) }
                 res == null -> out += block("res-wait") { ctx -> ctx.note(if (repo.offline) "Sin conexión." else "Buscando…", 0.85f) }
                 res.isEmpty() -> out += block("res-none") { ctx -> ctx.note("No hay canales con esa búsqueda.", 0.85f) }
