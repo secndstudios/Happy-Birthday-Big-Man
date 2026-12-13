@@ -11,3 +11,4 @@ keystore.properties
 public/
 node_modules/
 server/worker/.wrangler/
+.netlify/
