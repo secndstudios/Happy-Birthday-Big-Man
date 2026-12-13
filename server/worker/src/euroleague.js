@@ -37,6 +37,8 @@ export function mapGames(json) {
       homeIsUs: g.local.club.code === TEAM,
       homeScore: g.local.score,
       awayScore: g.road.score,
+      homeCrest: g.local.club.images?.crest || null,
+      awayCrest: g.road.club.images?.crest || null,
     }))
     .sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
 }
@@ -44,6 +46,7 @@ export function mapGames(json) {
 export function toFixtures(games) {
   return games.map((g) => ({
     team: 'baskonia', comp: 'Euroliga', home: g.home, away: g.away, time: g.time, code: g.gameCode,
+    homeCrest: g.homeCrest || null, awayCrest: g.awayCrest || null,
     ...(g.played ? { homeScore: g.homeScore, awayScore: g.awayScore } : {}),
   }));
 }
@@ -110,8 +113,8 @@ export function mapLive(game, header, box, pbp) {
     status: live ? 'live' : game.played || header?.GameTime === '40:00' ? 'final' : 'scheduled',
     clock: (header?.RemainingPartialTime || '').replace(/^0(?=\d:)/, ''),
     period: q, periodLabel: live ? periodLabel(q) : '',
-    home: { name: game.home, short: game.home, score: num(header?.ScoreA ?? game.homeScore) },
-    away: { name: game.away, short: game.away, score: num(header?.ScoreB ?? game.awayScore) },
+    home: { name: game.home, short: game.home, score: num(header?.ScoreA ?? game.homeScore), crest: game.homeCrest || null },
+    away: { name: game.away, short: game.away, score: num(header?.ScoreB ?? game.awayScore), crest: game.awayCrest || null },
     periods, stats, plays: mapPlays(pbp), players: lines,
   };
 }

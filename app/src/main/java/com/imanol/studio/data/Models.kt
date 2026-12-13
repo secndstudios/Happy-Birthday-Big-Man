@@ -83,7 +83,7 @@ data class Season(
     operator fun get(key: String): Double? = values[key]
 }
 
-data class TeamScore(val name: String, val short: String, val score: Int?)
+data class TeamScore(val name: String, val short: String, val score: Int?, val crest: String? = null)
 
 data class TeamStat(val label: String, val home: String, val away: String)
 
@@ -119,6 +119,8 @@ data class Fixture(
     val awayScore: Int? = null,
     /** Código del partido en la Euroliga (para leer el marcador directamente). */
     val code: Int? = null,
+    val homeCrest: String? = null,
+    val awayCrest: String? = null,
 )
 
 /** Un dato con la hora a la que se obtuvo, para enseñar «actualizado a las HH:MM». */

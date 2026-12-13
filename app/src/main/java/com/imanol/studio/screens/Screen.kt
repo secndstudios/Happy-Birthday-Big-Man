@@ -15,6 +15,8 @@ interface Host {
     fun back()
     /** Vuelve a pintar la pantalla actual (tras guardar, fijar, filtrar…). */
     fun refresh()
+    /** Abre una noticia como ventana emergente de cristal, sin cambiar de pantalla. */
+    fun showNews(id: String)
     fun say(message: String)
     fun openUrl(url: String)
     fun openVideo(videoId: String, sample: Boolean)

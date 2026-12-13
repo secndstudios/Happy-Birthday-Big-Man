@@ -132,7 +132,7 @@ object Parsers {
             fun team(k: String): TeamScore {
                 val t = g.getJSONObject(k)
                 val name = t.str("name") ?: "?"
-                return TeamScore(name, t.str("short") ?: name, t.int("score"))
+                return TeamScore(name, t.str("short") ?: name, t.int("score"), t.str("crest"))
             }
             val periods = ArrayList<Pair<Int?, Int?>>()
             g.optJSONArray("periods")?.let { a ->
@@ -180,6 +180,8 @@ object Parsers {
                 homeScore = f.int("homeScore"),
                 awayScore = f.int("awayScore"),
                 code = f.int("code"),
+                homeCrest = f.str("homeCrest"),
+                awayCrest = f.str("awayCrest"),
             )
         }.sortedBy { it.time }
         return Timed(list, time(root.str("updated")), root.optBoolean("sample", false))

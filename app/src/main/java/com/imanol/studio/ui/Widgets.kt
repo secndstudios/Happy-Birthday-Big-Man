@@ -200,3 +200,78 @@ class FitText(ctx: Context, private val minSp: Float = 13f) : android.widget.Tex
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 }
+
+/** Cuenta atrás en rojo hasta el partido («Faltan 2 d 03:12:45»). Se actualiza cada segundo mientras se ve. */
+class Countdown(ctx: Context, private val target: Long) : android.widget.TextView(ctx) {
+    private val tick = object : Runnable {
+        override fun run() { update(); postDelayed(this, 1000) }
+    }
+
+    init {
+        setTextColor(Look.down)
+        typeface = Look.mono
+        letterSpacing = -0.02f
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Look.base * 0.8f)
+        includeFontPadding = false
+        update()
+    }
+
+    private fun update() {
+        val left = (target - System.currentTimeMillis()) / 1000
+        text = when {
+            left <= 0 -> "¡Empieza ya!"
+            else -> {
+                val d = left / 86400; val h = left % 86400 / 3600; val m = left % 3600 / 60; val sec = left % 60
+                "Faltan " + (if (d > 0) "$d d " else "") + "%02d:%02d:%02d".format(h, m, sec)
+            }
+        }
+        // TalkBack: frase entera, sin los segundos.
+        val d = left / 86400; val h = left % 86400 / 3600; val m = left % 3600 / 60
+        contentDescription = if (left <= 0) "Empieza ya" else "Faltan " + (if (d > 0) "$d días, " else "") + "$h horas y $m minutos"
+    }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); post(tick) }
+    override fun onDetachedFromWindow() { removeCallbacks(tick); super.onDetachedFromWindow() }
+}
+
+/**
+ * Carrusel horizontal que avanza solo cada 4 s y vuelve al principio. Se para al tocarlo
+ * y no se mueve con las animaciones apagadas.
+ */
+class AutoCarousel(ctx: Context) : android.widget.HorizontalScrollView(ctx) {
+    val row = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.HORIZONTAL }
+    private var index = 0
+    private var held = false
+    private val step = object : Runnable {
+        override fun run() {
+            if (!held && row.childCount > 1) {
+                index = (index + 1) % row.childCount
+                smoothScrollTo(row.getChildAt(index).left - paddingLeft, 0)
+            }
+            postDelayed(this, 4000)
+        }
+    }
+
+    init {
+        isHorizontalScrollBarEnabled = false
+        overScrollMode = OVER_SCROLL_NEVER
+        clipToPadding = false
+        addView(row)
+    }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); if (Look.anim) postDelayed(step, 4000) }
+    override fun onDetachedFromWindow() { removeCallbacks(step); super.onDetachedFromWindow() }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> held = true
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                held = false
+                // Sigue desde la tarjeta que se ve ahora.
+                index = (0 until row.childCount).minByOrNull { kotlin.math.abs(row.getChildAt(it).left - scrollX) } ?: 0
+            }
+        }
+        return super.onTouchEvent(ev)
+    }
+}

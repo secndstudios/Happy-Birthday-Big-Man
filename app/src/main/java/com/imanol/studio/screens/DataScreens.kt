@@ -134,7 +134,7 @@ class QuoteScreen(host: Host, private val id: String) : Screen(host) {
                     add(ctx.vbox(4).pad(16, 12).apply {
                         add(ctx.text(n.title, 1f, Weight.MEDIUM))
                         add(ctx.text(n.source + ", " + Fmt.ago(n.time), 0.75f, color = Look.muted))
-                        onTap(n.title) { host.go(Route(Route.LECTOR, n.id)) }
+                        onTap(n.title) { host.showNews(n.id) }
                     })
                 }
             }

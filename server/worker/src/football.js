@@ -18,6 +18,8 @@ export function mapMatch(m) {
     awayScore: m.score?.fullTime?.away ?? null,
     halfHome: m.score?.halfTime?.home ?? null,
     halfAway: m.score?.halfTime?.away ?? null,
+    homeCrest: m.homeTeam?.crest || null,
+    awayCrest: m.awayTeam?.crest || null,
   };
 }
 
@@ -33,8 +35,8 @@ export function toLive(m) {
     status: live ? 'live' : m.status === 'FINISHED' ? 'final' : 'scheduled',
     clock: '', period: m.status === 'PAUSED' ? 1 : second ? 2 : 1,
     periodLabel: m.status === 'PAUSED' ? 'Descanso' : live ? (second ? '2.ª parte' : '1.ª parte') : '',
-    home: { name: m.home, short: m.home, score: m.homeScore },
-    away: { name: m.away, short: m.away, score: m.awayScore },
+    home: { name: m.home, short: m.home, score: m.homeScore, crest: m.homeCrest },
+    away: { name: m.away, short: m.away, score: m.awayScore, crest: m.awayCrest },
     periods, stats: [], plays: [], players: [],
   };
 }

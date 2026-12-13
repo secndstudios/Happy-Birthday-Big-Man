@@ -11,6 +11,7 @@ import com.imanol.studio.core.Fmt
 import com.imanol.studio.data.LiveGame
 import com.imanol.studio.data.NewsFilter
 import com.imanol.studio.data.NewsItem
+import com.imanol.studio.ui.Countdown
 import com.imanol.studio.ui.GlassDrawable
 import com.imanol.studio.ui.LiveDot
 import com.imanol.studio.ui.Look
@@ -45,6 +46,22 @@ fun openCourse(host: Host) {
 
 fun filteredNews(host: Host): List<NewsItem> = NewsFilter.apply(host.repo.news().data, host.prefs)
 
+/** Cinta que se mueve sola (como la de bolsa), dentro de una tarjeta de cristal. */
+fun marqueeRow(key: String, label: String, items: List<com.imanol.studio.ui.TickerView.Item>, em: Float = 0.85f, onPick: (String) -> Unit): Row =
+    block(key) { ctx ->
+        android.widget.FrameLayout(ctx).apply {
+            background = GlassDrawable(dpf(16f))
+            clipToOutline = true
+            addView(com.imanol.studio.ui.TickerView(ctx).apply {
+                this.em = em
+                secondsPerItem = 7f
+                this.label = label
+                setItems(items)
+                this.onPick = { id -> onPick(id) }
+            }, android.widget.FrameLayout.LayoutParams(MATCH, dp(52)))
+        }
+    }
+
 /** Fila horizontal de filtros, de borde a borde. */
 fun filterRow(key: String, items: List<Triple<String, Boolean, () -> Unit>>): Row =
     block(key, bleed = true) { ctx -> ctx.chipRow(items).apply { setPadding(dp(16), 0, dp(16), dp(4)) } }
@@ -61,6 +78,10 @@ class HomeScreen(host: Host) : Screen(host) {
     override fun rows(): List<Row> {
         val out = ArrayList<Row>()
         out += block("greet") { ctx -> ctx.greeting() }
+        val heads = filteredNews(host).take(8)
+        if (prefs.on("hLatest") && heads.isNotEmpty()) out += marqueeRow("heads", "Titulares", heads.map {
+            com.imanol.studio.ui.TickerView.Item(it.id, it.tag, it.title, "", Look.muted, it.tag + ": " + it.title)
+        }) { id -> host.showNews(id) }
         if (prefs.on("hLive") && prefs.on("favB")) out += block("baskonia") { ctx -> ctx.baskoniaCard() }
         if (prefs.on("hLive") && prefs.on("favA")) out += block("alaves") { ctx -> ctx.nextMatchCard("alaves", "Próximo partido del Alavés") }
         if (prefs.on("hPlayers")) out += block("players") { ctx -> ctx.myPlayersCard(host) }
@@ -98,8 +119,8 @@ class HomeScreen(host: Host) : Screen(host) {
         top.add(LiveDot(context), dp(10), dp(10))
         top.add(text("Baskonia en directo · ${g.periodLabel}, ${g.clock}", 0.8f, Weight.MEDIUM), 0, WRAP, 1f)
         add(top)
-        add(scoreLine(g.home.name, g.home.score, g.home.name.contains("Baskonia")))
-        add(scoreLine(g.away.name, g.away.score, g.away.name.contains("Baskonia")))
+        add(teamLine(host, g.home.name, g.home.crest, g.home.score ?: 0, 1.3f, mono = true, crestDp = 34).pad(0, 6, 0, 0))
+        add(teamLine(host, g.away.name, g.away.crest, g.away.score ?: 0, 1.3f, mono = true, crestDp = 34).pad(0, 6, 0, 0))
         add(text("Toca para ver el marcador completo", 0.8f).pad(0, 4, 0, 0))
         val desc = "Baskonia en directo, ${g.periodLabel}, ${g.clock}. ${g.home.name} ${g.home.score}, ${g.away.name} ${g.away.score}. Ver el marcador completo"
         onTap(desc) { host.go(Route(Route.MARCADOR, g.id)) }
@@ -121,8 +142,10 @@ class HomeScreen(host: Host) : Screen(host) {
                 add(text("Sin partidos en el calendario.", 0.9f, color = Look.muted))
             } else {
                 add(text("$label · ${f.comp}", 0.8f, Weight.MEDIUM))
-                add(title(f.home + " – " + f.away, 1.3f))
+                add(teamLine(host, f.home, f.homeCrest, null, 1.2f, mono = true, crestDp = 32).pad(0, 4, 0, 0))
+                add(teamLine(host, f.away, f.awayCrest, null, 1.2f, mono = true, crestDp = 32))
                 add(text(Fmt.matchTime(f.time), 0.85f))
+                add(Countdown(context, f.time))
                 onTap("$label: ${f.home} contra ${f.away}, ${f.comp}, ${Fmt.matchTime(f.time)}. Ver partidos") { host.go(Route(Route.PARTIDOS)) }
             }
         }
@@ -165,7 +188,7 @@ class HomeScreen(host: Host) : Screen(host) {
                 add(text(n.tag, 0.75f, Weight.BOLD, Look.muted))
                 add(text(n.title, 1f, Weight.MEDIUM))
                 add(text(n.source + ", " + Fmt.ago(n.time), 0.75f, color = Look.muted))
-                onTap("${n.tag}. ${n.title}. ${n.source}") { host.go(Route(Route.LECTOR, n.id)) }
+                onTap("${n.tag}. ${n.title}. ${n.source}") { host.showNews(n.id) }
                 com.imanol.studio.ui.Enter.row(this, i)
             })
         }
@@ -218,6 +241,15 @@ class SportsScreen(host: Host, initial: String) : Screen(host) {
         val opts = listOf("todo" to "Todo", "baskonia" to "Baskonia", "alaves" to "Alavés", "Liga Endesa" to "Liga Endesa", "Euroliga" to "Euroliga", "NBA" to "NBA")
         val out = ArrayList<Row>()
         out += filterRow("chips", opts.map { (v, l) -> Triple(l, v == filter, { filter = v; host.refresh() }) })
+        val now = System.currentTimeMillis()
+        val fx = repo.fixtures().data.filter { (it.team == "baskonia" && prefs.on("favB")) || (it.team == "alaves" && prefs.on("favA")) }
+        val strip = (fx.filter { it.homeScore != null }.takeLast(4) + fx.filter { it.homeScore == null && it.time > now }.take(4))
+        if (strip.isNotEmpty()) out += marqueeRow("results", "Resultados y próximos partidos", strip.map { f ->
+            val played = f.homeScore != null
+            val score = if (played) "${f.home} ${f.homeScore}-${f.awayScore} ${f.away}" else "${f.home} – ${f.away}"
+            val whenText = if (played) "Final" else Fmt.matchTime(f.time)
+            com.imanol.studio.ui.TickerView.Item("p", f.comp, score, whenText, if (played) Look.muted else Look.down, "${f.comp}: $score, $whenText")
+        }) { host.go(Route(Route.PARTIDOS)) }
         out += block("players") { ctx -> ctx.myPlayersCard(host) }
         if (filter == "alaves") out += block("ala-fixtures") { ctx -> ctx.fixturesCard(host, "alaves", "Próximos partidos del Alavés", 4) }
         val news = filteredNews(host).filter { n ->
@@ -238,6 +270,12 @@ class SportsScreen(host: Host, initial: String) : Screen(host) {
 // =====================================================================
 
 class VideosScreen(host: Host) : Screen(host) {
+    fun Context.featured(list: List<com.imanol.studio.data.Video>): View = com.imanol.studio.ui.AutoCarousel(this).apply {
+        setPadding(dp(16), 0, dp(16), 0)
+        row.gap(12)
+        list.forEach { v -> row.add(featuredCard(host, v), dp(260), WRAP) }
+    }
+
     override val title = "Vídeos"
     override val tab = 2
     private var channel = "todo"
@@ -264,11 +302,30 @@ class VideosScreen(host: Host) : Screen(host) {
             }
         }
         val videos = repo.videos(chans).data.filter { channel == "todo" || it.channelId == channel }
+        if (videos.size > 2 && !prefs.on("saver")) out += block("featured", bleed = true) { ctx -> ctx.featured(videos.take(6)) }
         videos.forEach { out += videoRow(host, it) }
         if (chans.isEmpty()) out += block("empty") { ctx -> ctx.emptyNote("No tienes canales. Toca «Añadir o quitar canales» para elegir los que quieras.") }
         else if (videos.isEmpty()) out += block("wait") { ctx -> ctx.emptyNote(if (repo.offline) "Sin conexión. Los vídeos saldrán en cuanto haya internet." else "Cargando los vídeos…") }
         return out
     }
+}
+
+/** Carrusel de vídeos destacados que avanza solo. */
+private fun Context.featuredCard(host: Host, v: com.imanol.studio.data.Video): View = vbox().apply {
+    background = GlassDrawable(dpf(16f))
+    clipToOutline = true
+    val thumb = android.widget.FrameLayout(context).apply { background = thumbFor(v.channelId) }
+    val img = android.widget.ImageView(context).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+    thumb.addView(img, android.widget.FrameLayout.LayoutParams(MATCH, MATCH))
+    thumb.addView(android.widget.ImageView(context).apply { setImageResource(R.drawable.ic_play); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+        android.widget.FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
+    v.thumb?.let { com.imanol.studio.ui.Images.load(img, it, dp(300)) }
+    add(thumb, MATCH, dp(150))
+    add(vbox(2).pad(12, 10).apply {
+        add(text(v.channel, 0.7f, Weight.BOLD, Look.muted, lines = 1))
+        add(text(v.title, 0.85f, Weight.MEDIUM, lines = 2))
+    })
+    onTap("Destacado: ${v.channel}. ${v.title}. Ver en YouTube") { host.openVideo(v.id, v.sample) }
 }
 
 // =====================================================================
@@ -284,6 +341,10 @@ class EconomyScreen(host: Host) : Screen(host) {
         val out = ArrayList<Row>()
         val opts = listOf("todo" to "Todo", "Mercados" to "Mercados", "Mundo" to "Mundo", "Bancos centrales" to "Bancos centrales")
         out += filterRow("chips", opts.map { (v, l) -> Triple(l, v == filter, { filter = v; host.refresh() }) })
+        val movers = pinnedQuotes(host).sortedByDescending { kotlin.math.abs(it.pct) }
+        if (movers.size > 1) out += marqueeRow("movers", "Lo que más se mueve hoy", movers.map {
+            com.imanol.studio.ui.TickerView.Item(it.id, it.name, Fmt.price(it.price, it.decimals, it.currency), (if (it.pct >= 0) "▲ " else "▼ ") + Fmt.pct(it.pct), Look.changeColor(it.pct), spokenQuote(it))
+        }) { id -> host.go(Route(Route.VALOR, id)) }
         out += block("markets") { ctx -> ctx.marketsCard(host, Int.MAX_VALUE) }
         out += block("course") { ctx ->
             ctx.card().apply {
@@ -310,7 +371,6 @@ class MoreScreen(host: Host) : Screen(host) {
 
     override fun rows(): List<Row> {
         val items = listOf(
-            Triple("Feliz cumpleaños", "Un mensaje para ti", { host.go(Route(Route.CUMPLE)) }),
             Triple("Marcador en directo", "El partido del Baskonia o del Alavés", { host.go(Route(Route.MARCADOR)) }),
             Triple("Partidos", "Calendario y cómo verlos gratis", { host.go(Route(Route.PARTIDOS)) }),
             Triple("Jugadores", "Plantillas y estadísticas", { host.go(Route(Route.JUGADORES)) }),
@@ -321,7 +381,21 @@ class MoreScreen(host: Host) : Screen(host) {
             Triple("Buscar", "En todas las noticias", { host.go(Route(Route.BUSCAR)) }),
             Triple("Ajustes", "Letra, tema, avisos y más", { host.go(Route(Route.AJUSTES)) }),
         )
-        return items.mapIndexed { i, (label, sub, go) ->
+        val cake = block("cake") { ctx ->
+            android.widget.FrameLayout(ctx).apply {
+                background = GlassDrawable(dpf(14f))
+                minimumHeight = dp(96)
+                val icon = ctx.icon(R.drawable.ic_cake, 64)
+                addView(icon, android.widget.FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER))
+                // La tarta «respira» despacio si las animaciones están activadas.
+                if (Look.anim) android.animation.ObjectAnimator.ofPropertyValuesHolder(icon,
+                    android.animation.PropertyValuesHolder.ofFloat("scaleX", 1f, 1.08f), android.animation.PropertyValuesHolder.ofFloat("scaleY", 1f, 1.08f)).apply {
+                    duration = 1400; repeatMode = android.animation.ValueAnimator.REVERSE; repeatCount = android.animation.ValueAnimator.INFINITE; start()
+                }
+                onTap("Feliz cumpleaños") { host.go(Route(Route.CUMPLE)) }
+            }
+        }
+        return listOf(cake) + items.mapIndexed { i, (label, sub, go) ->
             Row(key = "more:$label", kind = "more", gapDp = 10, enter = true, make = { ctx ->
                 ctx.hbox(14).apply {
                     background = GlassDrawable(dpf(14f))

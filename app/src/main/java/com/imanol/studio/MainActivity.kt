@@ -51,6 +51,15 @@ import com.imanol.studio.ui.TabBar
 import com.imanol.studio.ui.TickerView
 import com.imanol.studio.ui.dp
 import com.imanol.studio.ui.dpf
+import com.imanol.studio.ui.WRAP
+import com.imanol.studio.ui.add
+import com.imanol.studio.ui.button
+import com.imanol.studio.ui.hbox
+import com.imanol.studio.ui.pad
+import com.imanol.studio.ui.text
+import com.imanol.studio.ui.title
+import com.imanol.studio.ui.vbox
+import com.imanol.studio.ui.accessibilityHeading
 
 /** Una sola Activity. Las pantallas son listas que se cambian dentro de «content». */
 class MainActivity : Activity(), Host {
@@ -332,6 +341,7 @@ class MainActivity : Activity(), Host {
     }
 
     override fun back() {
+        if (popup != null) { closePopup(true); return }
         when {
             stack.size > 1 -> { stack.removeAt(stack.lastIndex); show(true) }
             stack[0].route.name != Route.INICIO -> tab(0)
@@ -344,6 +354,75 @@ class MainActivity : Activity(), Host {
         Enter.fresh = false
         header.setTitle(s.title)
         adapter?.submit(s.rows())
+    }
+
+    // ---------- Noticia en ventana emergente de cristal ----------
+
+    private var popup: View? = null
+
+    override fun showNews(id: String) {
+        val n = com.imanol.studio.screens.findNews(this, id) ?: return
+        val first = popup == null
+        popup?.let { root.removeView(it) }
+        val k = prefs.readerScale
+        val saved = prefs.isSaved(n.id)
+        val dim = FrameLayout(this).apply {
+            setBackgroundColor(if (Look.blurReal) 0x66000000 else 0xB3000000.toInt())
+            isClickable = true
+            setOnClickListener { closePopup(true) }
+            if (Build.VERSION.SDK_INT >= 28) accessibilityPaneTitle = "Noticia"
+        }
+        val card = vbox(12).apply {
+            background = com.imanol.studio.ui.GlassDrawable(dpf(28f), Look.toastBg)
+            clipToOutline = true
+            pad(22, 24, 22, 18)
+            isClickable = true
+            add(text(n.tag, 0.8f * k, com.imanol.studio.ui.Weight.BOLD, Look.muted))
+            add(title(n.title, 1.4f * k).apply { setLineSpacing(0f, 1.1f); accessibilityHeading() })
+            add(text(n.source + ", " + Fmt.ago(n.time), 0.8f * k, color = Look.muted))
+            val actions = hbox(8)
+            actions.add(button(if (saved) "Guardado" else "Guardar", com.imanol.studio.ui.Btn.GLASS, 0.8f, 48) {
+                val now = prefs.toggleSaved(n)
+                say(if (now) "Guardado. Lo tienes en Más, Guardados." else "Quitado de Guardados.")
+                refresh(); showNews(n.id)
+            }, WRAP, WRAP)
+            actions.add(button("Compartir", com.imanol.studio.ui.Btn.GLASS, 0.8f, 48) { share(n.title, n.link) }, WRAP, WRAP)
+            actions.add(button("A−", com.imanol.studio.ui.Btn.GLASS, 0.8f, 48) { prefs.readerScale = (k - 0.15f).coerceAtLeast(0.85f); showNews(n.id) }
+                .apply { contentDescription = "Letra más pequeña" }, WRAP, WRAP)
+            actions.add(button("A+", com.imanol.studio.ui.Btn.GLASS, 1f, 48) { prefs.readerScale = (k + 0.15f).coerceAtMost(1.6f); showNews(n.id) }
+                .apply { contentDescription = "Letra más grande" }, WRAP, WRAP)
+            add(android.widget.HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(actions) })
+            // Nunca se copia el texto de la noticia: solo el titular y el enlace.
+            add(button("Abrir en la web original", com.imanol.studio.ui.Btn.PRIMARY) { openUrl(n.link) })
+            add(button("Cerrar", com.imanol.studio.ui.Btn.GHOST, 0.85f, 48) { closePopup(true) })
+        }
+        val scroll = android.widget.ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(card) }
+        dim.addView(scroll, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.CENTER).apply {
+            leftMargin = dp(18); rightMargin = dp(18); topMargin = insetTop + dp(24); bottomMargin = insetBottom + dp(24)
+        })
+        root.addView(dim, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        popup = dim
+        listOf(content, header, tabBar).forEach { it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
+        if (Build.VERSION.SDK_INT >= 31 && Look.glass) {
+            // Cristal líquido de verdad: lo de detrás se desenfoca.
+            val blur = android.graphics.RenderEffect.createBlurEffect(dpf(20f), dpf(20f), android.graphics.Shader.TileMode.CLAMP)
+            listOf(content, header, tabBar).forEach { it.setRenderEffect(blur) }
+        }
+        if (first && Look.anim) {
+            dim.alpha = 0f
+            dim.animate().alpha(1f).setDuration(200).start()
+            scroll.scaleX = 0.9f; scroll.scaleY = 0.9f; scroll.alpha = 0f
+            scroll.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(340).setInterpolator(android.view.animation.OvershootInterpolator(1.2f)).start()
+        }
+    }
+
+    private fun closePopup(animate: Boolean) {
+        val p = popup ?: return
+        popup = null
+        if (Build.VERSION.SDK_INT >= 31) listOf(content, header, tabBar).forEach { it.setRenderEffect(null) }
+        listOf(content, header, tabBar).forEach { it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO }
+        if (animate && Look.anim) p.animate().alpha(0f).setDuration(180).withEndAction { root.removeView(p) }.start()
+        else root.removeView(p)
     }
 
     // ---------- Aspecto ----------

@@ -32,7 +32,7 @@ object Images {
         MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }
 
     /** Pone la imagen de url en v, a un ancho máximo de maxPx. */
-    fun load(v: ImageView, url: String, maxPx: Int) {
+    fun load(v: ImageView, url: String, maxPx: Int, alpha: Boolean = false) {
         v.tag = url
         mem.get(url)?.let { v.setImageBitmap(it); return }
         v.setImageDrawable(null)
@@ -44,7 +44,7 @@ object Images {
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
                 var sample = 1
                 while (o.outWidth / (sample * 2) >= maxPx) sample *= 2
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 })
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = if (alpha) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565 })
             }.getOrNull() ?: return@execute
             mem.put(url, bmp)
             main.post { if (v.tag == url) v.setImageBitmap(bmp) }

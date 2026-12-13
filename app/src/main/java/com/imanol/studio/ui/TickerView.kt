@@ -23,6 +23,11 @@ class TickerView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
     class Item(val id: String, val name: String, val price: String, val change: String, val color: Int, val spoken: String)
 
     var onPick: ((String) -> Unit)? = null
+    /** Tamaño de la letra respecto a la base (la cinta de bolsa usa 0,68). */
+    var em = 0.68f
+    /** Segundos que tarda una vuelta por cada elemento. */
+    var secondsPerItem = 4.5f
+    var label = "Cinta de bolsa"
 
     private var items: List<Item> = emptyList()
     private val starts = ArrayList<Float>()
@@ -51,7 +56,7 @@ class TickerView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
 
     fun setItems(list: List<Item>) {
         items = list
-        val size = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, Look.base * 0.68f, resources.displayMetrics)
+        val size = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, Look.base * em, resources.displayMetrics)
         name.textSize = size; name.typeface = Look.bold
         price.textSize = size; price.typeface = Look.regular
         change.textSize = size; change.typeface = Look.bold
@@ -65,7 +70,7 @@ class TickerView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
             ends += x
         }
         total = x
-        contentDescription = "Cinta de bolsa. " + list.joinToString(". ") { it.spoken } + ". Toca para ver tu bolsa."
+        contentDescription = label + ". " + list.joinToString(". ") { it.spoken }
         invalidate()
         update()
     }
@@ -106,7 +111,7 @@ class TickerView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         if (!running) return
         if (lastFrame != 0L) {
             val dt = (frameTimeNanos - lastFrame) / 1e9f
-            val seconds = max(20f, items.size * 4.5f)
+            val seconds = max(20f, items.size * secondsPerItem)
             move(-total / seconds * dt)
         }
         lastFrame = frameTimeNanos

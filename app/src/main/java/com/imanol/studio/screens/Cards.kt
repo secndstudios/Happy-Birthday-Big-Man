@@ -15,6 +15,7 @@ import com.imanol.studio.data.Player
 import com.imanol.studio.data.Quote
 import com.imanol.studio.data.Video
 import com.imanol.studio.ui.Btn
+import com.imanol.studio.ui.Countdown
 import com.imanol.studio.ui.Enter
 import com.imanol.studio.ui.Images
 import com.imanol.studio.ui.LineChartView
@@ -105,7 +106,7 @@ fun newsRow(host: Host, n: NewsItem): Row = Row(
         h.tag.text = n.tag
         h.title.text = n.title
         h.meta.text = listOf(n.source, Fmt.ago(n.time)).filter { it.isNotEmpty() }.joinToString(", ")
-        h.body.onTap("${n.tag}. ${n.title}. ${n.source}. Abrir") { host.go(Route(Route.LECTOR, n.id)) }
+        h.body.onTap("${n.tag}. ${n.title}. ${n.source}. Abrir") { host.showNews(n.id) }
         bindSave(host, h.save, host.prefs.isSaved(n.id)) { host.prefs.toggleSaved(n) }
         h.share.onTap("Compartir: ${n.title}") { host.share(n.title, n.link) }
     },
@@ -282,22 +283,43 @@ fun Context.myPlayersCard(host: Host): View {
     return c
 }
 
-/** Tarjeta de calendario: «Girona – Alavés · Copa del Rey. Miércoles 16, 18:00». */
+/** Escudo del equipo (de la Euroliga o de football-data.org). Nada si no hay o con «Modo ahorro». */
+fun Context.crest(host: Host, url: String?, sizeDp: Int): View? {
+    if (url == null || host.prefs.on("saver")) return null
+    return ImageView(this).apply {
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        Images.load(this, url, dp(sizeDp * 2), alpha = true)
+    }
+}
+
+/** «[escudo] Baskonia   86»: una línea por equipo, como un marcador. */
+fun Context.teamLine(host: Host, name: String, crestUrl: String?, score: Int?, em: Float = 1f, mono: Boolean = false, crestDp: Int = 28): View = hbox(10).apply {
+    crest(host, crestUrl, crestDp)?.let { add(it, dp(crestDp), dp(crestDp)) }
+    add(text(name, em, Weight.BOLD, mono = mono, lines = 1), 0, WRAP, 1f)
+    if (score != null) add(text(score.toString(), em * 1.1f, Weight.BOLD, mono = true), WRAP, WRAP)
+}
+
+/** Tarjeta de calendario: los 2 últimos resultados y los próximos, con escudos y cuenta atrás. */
 fun Context.fixturesCard(host: Host, team: String, titleText: String, max: Int): View {
     val c = card()
     c.add(cardHeader(titleText))
     val now = System.currentTimeMillis()
     val all = host.repo.fixtures().data.filter { it.team == team }
-    // Los 2 últimos resultados y los próximos partidos.
     val list = (all.filter { it.homeScore != null && it.time < now }.takeLast(2) + all.filter { it.time >= now - 3 * 3_600_000L && it.homeScore == null }).take(max)
-    list.forEach { f ->
+    list.forEachIndexed { i, f ->
         c.add(line())
-        val row = vbox(2).pad(16, 10)
-        val score = if (f.homeScore != null && f.awayScore != null) "${f.home} ${f.homeScore} – ${f.awayScore} ${f.away}" else f.home + " – " + f.away
-        row.add(text(score, 1f, Weight.BOLD))
+        val row = vbox(6).pad(16, 12)
+        val played = f.homeScore != null && f.awayScore != null
+        row.add(teamLine(host, f.home, f.homeCrest, if (played) f.homeScore else null))
+        row.add(teamLine(host, f.away, f.awayCrest, if (played) f.awayScore else null))
         val tv = if (f.freeTv == true) ". En abierto" else ""
-        val whenText = if (f.homeScore != null) "Resultado, " + Fmt.ago(f.time) else Fmt.matchTime(f.time) + tv
+        val whenText = if (played) "Resultado, " + Fmt.ago(f.time) else Fmt.matchTime(f.time) + tv
         row.add(text(f.comp + ". " + whenText, 0.8f, color = Look.muted))
+        if (!played && f.time > now) row.add(Countdown(this, f.time))
+        row.contentDescription = (if (played) "${f.home} ${f.homeScore}, ${f.away} ${f.awayScore}" else "${f.home} contra ${f.away}") + ". ${f.comp}. $whenText"
+        row.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        Enter.row(row, i)
         c.add(row)
     }
     if (list.isEmpty()) {

@@ -110,7 +110,8 @@ class ScoreScreen(host: Host, private val gameId: String) : Screen(host) {
                 st.add(ctx.text(status, 0.9f, Weight.MEDIUM), 0, WRAP, 1f)
                 add(st)
                 for (t in listOf(g.home, g.away)) {
-                    val r = ctx.hbox(8)
+                    val r = ctx.hbox(10)
+                    ctx.crest(host, t.crest, 40)?.let { r.add(it, dp(40), dp(40)) }
                     r.add(ctx.title(t.name, 1.5f).apply { maxLines = 2 }, 0, WRAP, 1f)
                     r.add(ctx.title(t.score?.toString() ?: "–", 2.6f), WRAP, WRAP)
                     add(r)
@@ -319,7 +320,7 @@ class SearchScreen(host: Host) : Screen(host) {
                     pad(14, 12)
                     add(ctx.text(n.tag, 0.75f, Weight.BOLD, Look.muted))
                     add(ctx.text(n.title, 1f, Weight.MEDIUM))
-                    onTap("${n.tag}. ${n.title}") { host.go(Route(Route.LECTOR, n.id)) }
+                    onTap("${n.tag}. ${n.title}") { host.showNews(n.id) }
                     com.imanol.studio.ui.Enter.row(this, i)
                 }
             }
