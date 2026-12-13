@@ -385,7 +385,7 @@ class MoreScreen(host: Host) : Screen(host) {
             android.widget.FrameLayout(ctx).apply {
                 background = GlassDrawable(dpf(14f))
                 minimumHeight = dp(96)
-                val icon = ctx.icon(R.drawable.ic_cake, 64)
+                val icon = ctx.icon(R.drawable.ic_cake, 64).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }
                 addView(icon, android.widget.FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER))
                 // La tarta «respira» despacio si las animaciones están activadas.
                 if (Look.anim) android.animation.ObjectAnimator.ofPropertyValuesHolder(icon,

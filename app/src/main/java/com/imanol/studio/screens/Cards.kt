@@ -102,6 +102,7 @@ fun newsRow(host: Host, n: NewsItem): Row = Row(
             h.thumb.background = thumbFor(n.sourceId)
             h.play.visibility = View.GONE
             Images.load(h.image, img, dp(360))
+            h.thumb.onTap("${n.tag}. ${n.title}. Abrir") { host.showNews(n.id) }
         } else h.thumb.visibility = View.GONE
         h.tag.text = n.tag
         h.title.text = n.title
