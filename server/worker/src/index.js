@@ -67,16 +67,10 @@ async function route(url, env, ctx) {
   if (p === '/player') {
     const id = q.get('id') || '';
     if (id.startsWith('al-')) return json({ error: 'Sin estadísticas en la versión gratuita de football-data.org' }, 404, 3600);
-    const season = EL.seasonCode();
-    const { data } = await euroGames(ctx);
-    const played = data.games.filter((g) => g.played).slice(-40);
-    // Caché hasta el siguiente partido: la clave cambia cuando hay un partido jugado más.
-    const r = await cached(ctx, 'el-season-' + season + '-' + played.length, 7 * 86400, async () => {
-      const boxes = await Promise.all(played.map((g) => EL.fetchLive(season, g.gameCode, 'Boxscore').then((box) => ({ game: g, box })).catch(() => null)));
-      return { players: EL.seasonFromBoxes(boxes.filter(Boolean)) };
-    });
-    const s = r.data.players[id];
-    return s ? json({ updated: new Date(r.at).toISOString(), ...s }, 200, 3600) : json({ error: 'Sin partidos esta temporada' }, 404, 600);
+    // Las medias las calcula GitHub Actions con todos los partidos (sin el límite de 50 peticiones del Worker).
+    const r = await cached(ctx, 'seasons-copy', 600, () => fetch(env.PAGES_URL + '/api/seasons.json').then((x) => { if (!x.ok) throw new Error('HTTP ' + x.status); return x.json(); }));
+    const s = r.data.players?.[id];
+    return s ? json({ updated: r.data.updated, ...s }, 200, 600) : json({ error: 'Sin partidos esta temporada' }, 404, 600);
   }
 
   if (p === '/quotes') {

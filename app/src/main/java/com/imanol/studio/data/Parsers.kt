@@ -210,4 +210,18 @@ object Parsers {
 
     /** Respuesta de «sin datos» del servidor. */
     fun isMissing(json: String): Boolean = runCatching { JSONObject(json).optBoolean("missing", false) }.getOrDefault(false)
+
+    /** Lista de valores para el buscador: [símbolo, nombre] o [símbolo, nombre, "mat"] para divisas. */
+    fun catalog(json: String): List<SymbolHit> {
+        val a = JSONObject(json).optJSONArray("items") ?: return emptyList()
+        val out = ArrayList<SymbolHit>(a.length())
+        for (i in 0 until a.length()) {
+            val r = a.optJSONArray(i) ?: continue
+            val sym = r.optString(0); val name = r.optString(1)
+            if (sym.isEmpty() || name.isEmpty()) continue
+            val kind = r.optString(2, "us").ifEmpty { "us" }
+            out += SymbolHit(sym, name, name + if (kind == "mat") " · Divisas" else " · EE. UU.", kind)
+        }
+        return out
+    }
 }

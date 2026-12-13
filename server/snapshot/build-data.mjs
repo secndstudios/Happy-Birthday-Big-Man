@@ -3,7 +3,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import * as EL from '../worker/src/euroleague.js';
 import { football, ALAVES_ROSTER } from '../worker/src/football.js';
-import { fetchQuotes, usMarketOpen, KNOWN } from '../worker/src/quotes.js';
+import { fetchQuotes, fetchSeries, usMarketOpen, KNOWN, PERIODS } from '../worker/src/quotes.js';
 import { fetchChannelVideos } from '../worker/src/youtube.js';
 
 const env = process.env;
@@ -49,7 +49,7 @@ await step('players', async () => {
 
 // Medias de la temporada: solo se recalculan cuando hay un partido jugado más.
 await step('seasons', async () => {
-  const played = games.filter((g) => g.played).slice(-40);
+  const played = games.filter((g) => g.played);
   const old = await prev('seasons.json');
   if (old && old.played === played.length) return save('seasons.json', old);
   const boxes = [];
@@ -60,6 +60,8 @@ await step('seasons', async () => {
   await save('seasons.json', { updated: iso(), played: played.length, players: EL.seasonFromBoxes(boxes) });
 });
 
+let budget = 7; // consultas a Twelve Data por pasada (el plan gratis permite 8 por minuto)
+
 // Bolsa: cada valor se renueva cada 30 min con la bolsa de Nueva York abierta y cada 3 h con ella cerrada.
 // Como mucho 7 por pasada (el plan gratis permite 8 consultas por minuto y 800 al día).
 await step('quotes', async () => {
@@ -69,6 +71,7 @@ await step('quotes', async () => {
   const every = (usMarketOpen() ? 30 : 180) * 60e3;
   const due = Object.keys(KNOWN).filter((s) => !fetched[s] || now - Date.parse(fetched[s]) > every)
     .sort((x, y) => (Date.parse(fetched[x] || 0) || 0) - (Date.parse(fetched[y] || 0) || 0)).slice(0, 7);
+  budget -= due.length;
   if (env.TWELVE_DATA_KEY && due.length) {
     for (const quote of await fetchQuotes(env, due)) { bySym[quote.id] = quote; fetched[quote.id] = iso(); }
   }
@@ -76,6 +79,47 @@ await step('quotes', async () => {
   if (!quotes.length) return;
   const oldest = Object.values(fetched).sort()[0] || iso();
   await save('quotes.json', { updated: oldest, delayed: true, fetched, quotes });
+});
+
+// Gráficas de los valores que vienen fijados: día cada hora con la bolsa abierta; semana, mes y año cada día.
+await step('series', async () => {
+  const old = (await prev('series.json')) || { series: {}, fetched: {} };
+  const { series, fetched } = old;
+  const open = usMarketOpen();
+  const jobs = [];
+  for (const sym of Object.keys(KNOWN)) for (const per of Object.keys(PERIODS)) {
+    const k = sym + '|' + per;
+    const every = per === '1D' ? (open ? 60 : 360) * 60e3 : 24 * 3600e3;
+    if (!fetched[k] || now - Date.parse(fetched[k]) > every) jobs.push(k);
+  }
+  jobs.sort((a, b) => (Date.parse(fetched[a] || 0) || 0) - (Date.parse(fetched[b] || 0) || 0));
+  if (env.TWELVE_DATA_KEY) for (const k of jobs.slice(0, Math.max(0, budget))) {
+    const [sym, per] = k.split('|');
+    const values = await fetchSeries(env, sym, per).catch(() => null);
+    if (values && values.length) { (series[sym] ||= {})[per] = values; fetched[k] = iso(); }
+  }
+  await save('series.json', { updated: iso(), series, fetched });
+});
+
+// Lista de empresas y fondos de EE. UU. para el buscador de la app (se busca dentro del móvil).
+// Twelve Data la da sin clave. Se renueva una vez a la semana.
+await step('catalog', async () => {
+  const old = await prev('catalog.json');
+  if (old && now - Date.parse(old.updated) < 7 * 86400e3) return save('catalog.json', old);
+  const MICS = new Set(['XNYS', 'XNAS', 'ARCX', 'BATS', 'XASE']);
+  const get = async (path) => (await (await fetch('https://api.twelvedata.com/' + path, { signal: AbortSignal.timeout(60000) })).json()).data || [];
+  const seen = new Set();
+  const items = [];
+  for (const [path, kind] of [['stocks?country=United%20States', 'us'], ['etfs?country=United%20States', 'us']]) {
+    for (const d of await get(path)) {
+      if (!MICS.has(d.mic_code) || seen.has(d.symbol) || !/^[A-Z.]{1,6}$/.test(d.symbol)) continue;
+      seen.add(d.symbol);
+      items.push([d.symbol, d.name]);
+    }
+  }
+  for (const [sym, name] of [['EUR/USD', 'Euro frente al dólar'], ['GBP/USD', 'Libra frente al dólar'], ['USD/JPY', 'Dólar frente al yen'], ['EUR/GBP', 'Euro frente a la libra'], ['USD/CHF', 'Dólar frente al franco suizo'], ['EUR/JPY', 'Euro frente al yen']]) items.push([sym, name, 'mat', 'Divisas']);
+  if (items.length > 1000) await save('catalog.json', { updated: iso(), items });
+  else if (old) await save('catalog.json', old);
 });
 
 await step('videos', async () => {

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import com.imanol.studio.core.Config
+import com.imanol.studio.core.Fmt
 import com.imanol.studio.core.HttpError
 import com.imanol.studio.core.Net
 import com.imanol.studio.core.Prefs
@@ -20,6 +21,8 @@ import java.util.concurrent.Executors
 interface Repo {
     var onChange: (() -> Unit)?
     val offline: Boolean
+    /** El servidor de Cloudflare no responde (bloqueos de LaLiga): se usa la copia de GitHub Pages. */
+    val workerBlocked: Boolean
     fun news(): Timed<List<NewsItem>>
     fun quotes(): Timed<List<Quote>>
     fun quote(id: String): Quote?
@@ -46,6 +49,7 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
     /** Si el Worker no responde, durante 5 min se va directo a la copia (sin esperar cada vez). */
     @Volatile private var workerDownUntil = 0L
     @Volatile private var workerOkUntil = 0L
+    override val workerBlocked: Boolean get() = System.currentTimeMillis() < workerDownUntil
     private val probeLock = Any()
     private val probePool = Executors.newSingleThreadExecutor()
 
@@ -155,7 +159,11 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
     override fun series(id: String, per: String): DoubleArray? {
         val key = "series-" + safe(id) + "-" + per
         val ttl = when (per) { "1D" -> 10 * min; "1S" -> 60 * min; else -> 12 * 60 * min }
-        ensure(key, api("/series?symbol=" + enc(id) + "&per=" + per), ttl)
+        ensure(key, api("/series?symbol=" + enc(id) + "&per=" + per), ttl) {
+            val all = org.json.JSONObject(Net.get(Config.PAGES_URL + "/api/series.json")).optJSONObject("series")
+            val values = all?.optJSONObject(id)?.optJSONArray(per) ?: throw IOException("sin copia de $id")
+            org.json.JSONObject().put("values", values).toString()
+        }
         return read(key, Parsers::series)
     }
 
@@ -209,12 +217,32 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
         return read(key, Parsers::channels)
     }
 
+    // Buscador de valores: lista de empresas y fondos de EE. UU. (GitHub Pages, una vez a la semana).
+    // Se busca dentro del móvil: no gasta consultas y funciona sin el servidor.
+    @Volatile private var catalog: List<SymbolHit>? = null
+    private var catalogLoading = false
+
     override fun searchSymbols(q: String): List<SymbolHit>? {
-        val t = q.trim()
+        val t = Fmt.norm(q.trim())
         if (t.length < 2) return emptyList()
-        val key = "sym-" + safe(t)
-        ensure(key, api("/symbols?q=" + enc(t)), 24 * 60 * min)
-        return read(key, Parsers::symbols)
+        ensure("catalog.json", Config.PAGES_URL + "/api/catalog.json", 7 * 24 * 60 * min)
+        val list = catalog
+        if (list == null) {
+            val e = entry("catalog.json") ?: return null
+            if (!catalogLoading) {
+                catalogLoading = true
+                pool.execute {
+                    val parsed = runCatching { Parsers.catalog(e.text) }.getOrNull()
+                    main.post { catalog = parsed; catalogLoading = false; onChange?.invoke() }
+                }
+            }
+            return null
+        }
+        val up = q.trim().uppercase()
+        val exact = list.filter { it.id == up }
+        val starts = list.filter { it.id != up && it.id.startsWith(up) }.take(5)
+        val named = list.filter { it.id != up && Fmt.norm(it.name).contains(t) }.sortedBy { it.name.length }.take(20)
+        return (exact + named + starts).distinctBy { it.id }.take(25)
     }
 
     /** Copia de GitHub Pages y, si el Baskonia juega ahora, su marcador directo de la Euroliga. */

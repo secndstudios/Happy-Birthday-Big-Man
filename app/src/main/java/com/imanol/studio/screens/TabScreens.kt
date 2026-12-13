@@ -141,7 +141,8 @@ class HomeScreen(host: Host) : Screen(host) {
         items.chunked(3).forEach { rowItems ->
             val r = hbox(10)
             rowItems.forEach { (label, go) ->
-                val t = text(label, 0.85f, Weight.BOLD).apply {
+                // Una sola línea: si no cabe (Baloncesto con letra grande), la letra se reduce un poco.
+                val t = text(label, 0.85f, Weight.BOLD, fit = true).apply {
                     gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
                     minHeight = dp(88)
                     pad(8, 10)

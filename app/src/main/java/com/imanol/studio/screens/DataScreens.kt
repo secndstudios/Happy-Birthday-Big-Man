@@ -51,7 +51,11 @@ class QuoteScreen(host: Host, private val id: String) : Screen(host) {
     private var period = "1D"
 
     override fun rows(): List<Row> {
-        val q = repo.quote(id) ?: return listOf(block("none") { ctx -> ctx.emptyNote(if (repo.offline) "Sin conexión. Este valor saldrá en cuanto haya internet." else "Cargando el valor…") })
+        val q = repo.quote(id) ?: return listOf(block("none") { ctx -> ctx.emptyNote(when {
+            repo.workerBlocked -> "Ahora mismo no se puede consultar este valor: el servidor está bloqueado (pasa durante los partidos de LaLiga). Los valores fijados sí se ven. Prueba más tarde."
+            repo.offline -> "Sin conexión. Este valor saldrá en cuanto haya internet."
+            else -> "Cargando el valor…"
+        }) })
         val pinned = id in prefs.pins
         val ser = repo.series(id, period)
         val useSeries = period != "1D" && ser != null && ser.size > 1
@@ -91,7 +95,11 @@ class QuoteScreen(host: Host, private val id: String) : Screen(host) {
                     axis.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                     add(axis)
                 } else {
-                    add(ctx.text(if (repo.offline) "Sin conexión: la gráfica saldrá cuando haya internet." else "Cargando la gráfica…", 0.85f, color = Look.muted).apply {
+                    add(ctx.text(when {
+                        repo.workerBlocked && this@QuoteScreen.id !in prefs.pins -> "La gráfica no se puede ver ahora: el servidor está bloqueado (partidos de LaLiga). Prueba más tarde."
+                        repo.offline -> "Sin conexión: la gráfica saldrá cuando haya internet."
+                        else -> "Cargando la gráfica…"
+                    }, 0.85f, color = Look.muted).apply {
                         gravity = Gravity.CENTER; minHeight = dp(170)
                     })
                 }
@@ -249,7 +257,7 @@ class PortfolioScreen(host: Host) : Screen(host) {
                 }
             }
         }
-        out += block("note", gapDp = 14) { ctx -> ctx.note("Los fijados salen en tu bolsa y en la cinta de arriba, en este orden. La versión gratuita de Twelve Data solo da valores de EE. UU. y divisas, con 15 minutos de retraso.") }
+        out += block("note", gapDp = 14) { ctx -> ctx.note("Los fijados salen en tu bolsa y en la cinta de arriba, en este orden. La versión gratuita de Twelve Data solo da empresas y fondos de EE. UU. y divisas, con 15 minutos de retraso.") }
         return out
     }
 }
@@ -272,6 +280,7 @@ class ChannelsScreen(host: Host) : Screen(host) {
             out += block("res-t", gapDp = 18) { ctx -> ctx.text("Resultados", 0.85f, Weight.BOLD, Look.muted).apply { accessibilityHeading() } }
             val res = repo.searchChannels(query)
             when {
+                res == null && repo.workerBlocked -> out += block("res-wait") { ctx -> ctx.note("El buscador de canales no funciona ahora mismo: el servidor está bloqueado (pasa durante los partidos de LaLiga). Prueba más tarde. Tus canales y sus vídeos sí funcionan.", 0.85f) }
                 res == null -> out += block("res-wait") { ctx -> ctx.note(if (repo.offline) "Sin conexión." else "Buscando…", 0.85f) }
                 res.isEmpty() -> out += block("res-none") { ctx -> ctx.note("No hay canales con esa búsqueda.", 0.85f) }
                 else -> res.forEachIndexed { i, c -> out += channelRow(c, i, "res") }

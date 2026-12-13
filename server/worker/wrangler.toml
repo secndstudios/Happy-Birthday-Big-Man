@@ -5,6 +5,7 @@ compatibility_date = "2026-12-01"
 [vars]
 # Proveedor de fútbol (ver src/football.js). Para pasar a API-Football Pro, añadirlo y cambiar esto.
 FOOTBALL_PROVIDER = "football-data"
+PAGES_URL = "https://secndstudios.github.io/Happy-Birthday-Big-Man"
 
 # Claves (nunca en el código): se guardan con
 #   npx wrangler secret put TWELVE_DATA_KEY
