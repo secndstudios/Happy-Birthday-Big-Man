@@ -276,8 +276,17 @@ fun Context.changePill(textValue: String, change: Double): TextView =
 /** Cabecera de una tarjeta: título en mono y, a la derecha, una nota o un botón. */
 fun Context.cardHeader(titleText: String, right: View? = null): LinearLayout = hbox(8).apply {
     pad(14, 12, if (right is TextView && right.isClickable) 6 else 14, 6)
-    add(title(titleText), 0, WRAP, 1f)
-    if (right != null) add(right, WRAP, WRAP)
+    // El título nunca se aprieta; la nota de la derecha usa el sitio que quede.
+    add(title(titleText).apply { maxLines = 1 }, WRAP, WRAP)
+    if (right != null) {
+        if (right is TextView && !right.isClickable) {
+            right.gravity = Gravity.END
+            add(right, 0, WRAP, 1f)
+        } else {
+            add(View(context), 0, 1, 1f)
+            add(right, WRAP, WRAP)
+        }
+    }
 }
 
 /** Enlace de texto pequeño en negrita, de al menos 48 dp de alto. */
