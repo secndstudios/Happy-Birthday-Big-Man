@@ -191,7 +191,8 @@ object Parsers {
     fun videos(json: String): Timed<List<Video>> {
         val root = JSONObject(json)
         val list = root.optJSONArray("videos").each { v ->
-            Video(v.str("id") ?: return@each null, v.str("channelId") ?: "", v.str("channel") ?: "", v.str("title") ?: return@each null, time(v.str("time")), v.str("thumb"))
+            Video(v.str("id") ?: return@each null, v.str("channelId") ?: "", v.str("channel") ?: "", v.str("title") ?: return@each null, time(v.str("time")), v.str("thumb"),
+                short = v.optBoolean("short", false))
         }.sortedByDescending { it.time }
         return Timed(list, time(root.str("updated")), false)
     }

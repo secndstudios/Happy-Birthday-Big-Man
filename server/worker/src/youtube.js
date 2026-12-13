@@ -13,6 +13,8 @@ export function parseChannelFeed(xml, channelId) {
       id, channelId, channel,
       title: dec(pick(e, /<title>([^<]*)<\/title>/)),
       time: pick(e, /<published>([^<]+)<\/published>/),
+      // Los Shorts llevan un enlace /shorts/ en el RSS: se ven en vertical.
+      short: /youtube\.com\/shorts\//.test(e),
       thumb: id ? 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg' : null,
     };
   }).filter((v) => v.id && v.title);

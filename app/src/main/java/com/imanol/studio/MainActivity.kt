@@ -176,12 +176,14 @@ class MainActivity : Activity(), Host {
     override fun onResume() {
         super.onResume()
         resumed = true
+        player?.onResume()
         screen?.onShow()
         root.removeCallbacks(tick)
         root.post(tick)
     }
 
     override fun onPause() {
+        player?.onPause()
         resumed = false
         root.removeCallbacks(tick)
         screen?.onHide()
@@ -341,6 +343,7 @@ class MainActivity : Activity(), Host {
     }
 
     override fun back() {
+        if (fullView != null) { exitFullscreen(); return }
         if (popup != null) { closePopup(true); return }
         when {
             stack.size > 1 -> { stack.removeAt(stack.lastIndex); show(true) }
@@ -419,6 +422,9 @@ class MainActivity : Activity(), Host {
     private fun closePopup(animate: Boolean) {
         val p = popup ?: return
         popup = null
+        if (fullView != null) exitFullscreen()
+        player?.let { w -> w.loadUrl("about:blank"); w.destroy() }
+        player = null
         if (Build.VERSION.SDK_INT >= 31) listOf(content, header, tabBar).forEach { it.setRenderEffect(null) }
         listOf(content, header, tabBar).forEach { it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO }
         if (animate && Look.anim) p.animate().alpha(0f).setDuration(180).withEndAction { root.removeView(p) }.start()
@@ -476,15 +482,120 @@ class MainActivity : Activity(), Host {
         }
     }
 
-    override fun openVideo(videoId: String, sample: Boolean) {
-        if (sample) {
-            say("Vídeo de ejemplo. En la app real se abre en YouTube.")
-            return
+    // ---------- Vídeos y shorts dentro de la app (reproductor oficial de YouTube) ----------
+
+    private var player: android.webkit.WebView? = null
+    private var fullView: View? = null
+    private var fullCallback: android.webkit.WebChromeClient.CustomViewCallback? = null
+
+    /** Lo llama la página del reproductor si YouTube no deja ver el vídeo fuera de su web. */
+    inner class PlayerBridge(private val video: com.imanol.studio.data.Video) {
+        @android.webkit.JavascriptInterface
+        fun error(code: Int) = root.post {
+            if (popup == null) return@post
+            closePopup(false)
+            say(if (code == 101 || code == 150 || code == 153) "Este canal no deja ver sus vídeos fuera de YouTube. Lo abro allí." else "No se ha podido cargar el vídeo. Lo abro en YouTube.")
+            openInYouTube(video.id)
         }
+    }
+
+    override fun openVideo(video: com.imanol.studio.data.Video) {
+        if (video.sample) { say("Vídeo de ejemplo."); return }
         if (prefs.on("wifi") && !onWifi()) {
             say("Ahora no tienes wifi. Puedes quitar «Vídeos solo con wifi» en Ajustes.")
             return
         }
+        showVideo(video, big = false)
+    }
+
+    private fun showVideo(v: com.imanol.studio.data.Video, big: Boolean) {
+        closePopup(false)
+        val dim = FrameLayout(this).apply {
+            setBackgroundColor(if (Look.blurReal) 0x80000000.toInt() else 0xCC000000.toInt())
+            isClickable = true
+            setOnClickListener { closePopup(true) }
+            if (Build.VERSION.SDK_INT >= 28) accessibilityPaneTitle = "Vídeo"
+        }
+        val web = android.webkit.WebView(this).apply {
+            setBackgroundColor(0xFF000000.toInt())
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            addJavascriptInterface(PlayerBridge(v), "Studio")
+            webChromeClient = object : android.webkit.WebChromeClient() {
+                // Botón de pantalla completa del propio reproductor: se gira el móvil si es un vídeo horizontal.
+                override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                    fullView = view; fullCallback = callback
+                    root.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                    if (!v.short) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                }
+                override fun onHideCustomView() = exitFullscreen()
+            }
+            contentDescription = "Reproductor: " + v.title
+        }
+        // Reproductor oficial (IFrame API de YouTube). La dirección base hace de «origen» de la inserción.
+        val html = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+            <style>html,body{margin:0;height:100%;background:#000}#p{width:100%;height:100%}</style></head><body><div id="p"></div>
+            <script src="https://www.youtube.com/iframe_api"></script><script>
+            function onYouTubeIframeAPIReady(){new YT.Player('p',{width:'100%',height:'100%',videoId:'${v.id}',
+            playerVars:{autoplay:1,playsinline:1,rel:0,modestbranding:1,hl:'es'},
+            events:{onError:function(e){Studio.error(e.data)}}})}</script></body></html>"""
+        web.loadDataWithBaseURL("https://studio-imanol.netlify.app/", html, "text/html", "utf-8", null)
+        player = web
+
+        val screenW = resources.displayMetrics.widthPixels
+        val screenH = resources.displayMetrics.heightPixels
+        val card = vbox(10).apply {
+            background = com.imanol.studio.ui.GlassDrawable(dpf(if (big) 0f else 28f), Look.toastBg)
+            clipToOutline = true
+            isClickable = true
+            setPadding(if (big) 0 else dp(14), if (big) insetTop + dp(8) else dp(14), if (big) 0 else dp(14), if (big) insetBottom + dp(8) else dp(12))
+        }
+        // Vídeos 16:9; shorts 9:16 (como mucho el 60 % de la pantalla si no está agrandado).
+        val cardW = if (big) screenW else screenW - dp(36) - dp(28)
+        val webH = when {
+            big -> FrameLayout.LayoutParams.MATCH_PARENT
+            v.short -> minOf(cardW * 16 / 9, (screenH * 0.6f).toInt())
+            else -> cardW * 9 / 16
+        }
+        val webW = if (v.short && !big) webH * 9 / 16 else android.widget.LinearLayout.LayoutParams.MATCH_PARENT
+        card.addView(web, android.widget.LinearLayout.LayoutParams(webW, if (big) 0 else webH, if (big) 1f else 0f).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL })
+        val info = vbox(2).apply { setPadding(dp(if (big) 16 else 4), 0, dp(if (big) 16 else 4), 0) }
+        info.add(text(v.channel + if (v.short) " · Short" else "", 0.75f, com.imanol.studio.ui.Weight.BOLD, Look.muted, lines = 1))
+        info.add(text(v.title, 0.95f, com.imanol.studio.ui.Weight.MEDIUM, lines = if (big) 1 else 2))
+        card.add(info)
+        val actions = hbox(8).apply { setPadding(dp(if (big) 12 else 0), 0, dp(if (big) 12 else 0), 0) }
+        actions.add(button(if (big) "Reducir" else "Agrandar", com.imanol.studio.ui.Btn.GLASS, 0.8f, 48) { showVideo(v, !big) }, 0, WRAP, 1f)
+        actions.add(button("YouTube", com.imanol.studio.ui.Btn.GLASS, 0.8f, 48) { closePopup(false); openInYouTube(v.id) }
+            .apply { contentDescription = "Abrir en la app de YouTube" }, 0, WRAP, 1f)
+        actions.add(button("Cerrar", com.imanol.studio.ui.Btn.PRIMARY, 0.8f, 48) { closePopup(true) }, 0, WRAP, 1f)
+        card.add(actions)
+
+        val lp = if (big) FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        else FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.CENTER).apply { leftMargin = dp(18); rightMargin = dp(18) }
+        dim.addView(card, lp)
+        root.addView(dim, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        popup = dim
+        listOf(content, header, tabBar).forEach { it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
+        if (Build.VERSION.SDK_INT >= 31 && Look.glass) {
+            val blur = android.graphics.RenderEffect.createBlurEffect(dpf(20f), dpf(20f), android.graphics.Shader.TileMode.CLAMP)
+            listOf(content, header, tabBar).forEach { it.setRenderEffect(blur) }
+        }
+        if (Look.anim && !big) {
+            card.scaleX = 0.92f; card.scaleY = 0.92f; card.alpha = 0f
+            card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(320).setInterpolator(android.view.animation.OvershootInterpolator(1.1f)).start()
+        }
+    }
+
+    private fun exitFullscreen() {
+        fullView?.let { root.removeView(it) }
+        fullView = null
+        fullCallback?.onCustomViewHidden()
+        fullCallback = null
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
+
+    private fun openInYouTube(videoId: String) {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$videoId")))
         } catch (_: ActivityNotFoundException) {

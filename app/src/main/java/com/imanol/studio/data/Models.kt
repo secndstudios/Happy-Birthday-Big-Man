@@ -23,6 +23,8 @@ data class Video(
     val time: Long,
     val thumb: String?,
     val sample: Boolean = false,
+    /** Short de YouTube (vertical). */
+    val short: Boolean = false,
 )
 
 data class Channel(val id: String, val name: String, val sub: String)

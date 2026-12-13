@@ -106,4 +106,5 @@ test('youtube: vídeos de un canal por RSS', () => {
   assert.equal(v[0].title, '¿Fichará el Baskonia a un pívot? & más');
   assert.equal(v[0].thumb, 'https://i.ytimg.com/vi/abc123DEF45/mqdefault.jpg');
   assert.equal(v[0].channel, 'SergioBasket_vlogs');
+  assert.equal(v[0].short, true);
 });

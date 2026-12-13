@@ -325,7 +325,7 @@ private fun Context.featuredCard(host: Host, v: com.imanol.studio.data.Video): V
         add(text(v.channel, 0.7f, Weight.BOLD, Look.muted, lines = 1))
         add(text(v.title, 0.85f, Weight.MEDIUM, lines = 2))
     })
-    onTap("Destacado: ${v.channel}. ${v.title}. Ver en YouTube") { host.openVideo(v.id, v.sample) }
+    onTap("Destacado: ${v.channel}. ${v.title}. Ver en YouTube") { host.openVideo(v) }
 }
 
 // =====================================================================

@@ -122,11 +122,11 @@ fun videoRow(host: Host, v: Video): Row = Row(
         h.thumb.background = thumbFor(v.channelId)
         h.play.visibility = View.VISIBLE
         if (!saver) v.thumb?.let { Images.load(h.image, it, dp(360)) } ?: h.image.setImageDrawable(null)
-        h.thumb.onTap("Ver el vídeo: ${v.title}") { host.openVideo(v.id, v.sample) }
-        h.tag.text = v.channel
+        h.thumb.onTap((if (v.short) "Ver el short: " else "Ver el vídeo: ") + v.title) { host.openVideo(v) }
+        h.tag.text = if (v.short) v.channel + " · Short" else v.channel
         h.title.text = v.title
         h.meta.text = "YouTube, " + Fmt.ago(v.time)
-        h.body.onTap("${v.channel}. ${v.title}. Ver en YouTube") { host.openVideo(v.id, v.sample) }
+        h.body.onTap("${v.channel}. ${v.title}. Ver el vídeo") { host.openVideo(v) }
         bindSave(host, h.save, host.prefs.isSaved(v.id)) { host.prefs.toggleSaved(v) }
         h.share.onTap("Compartir: ${v.title}") { host.share(v.title, "https://www.youtube.com/watch?v=" + v.id) }
     },

@@ -116,7 +116,7 @@ class Prefs(ctx: Context) {
             val at = s.optLong("at")
             runCatching {
                 if (s.optString("type") == "video") out += Saved.Clip(
-                    Video(k, s.getString("channelId"), s.getString("channel"), s.getString("title"), s.optLong("time"), s.optString("thumb").ifEmpty { null }, s.optBoolean("sample")), at)
+                    Video(k, s.getString("channelId"), s.getString("channel"), s.getString("title"), s.optLong("time"), s.optString("thumb").ifEmpty { null }, s.optBoolean("sample"), s.optBoolean("short")), at)
                 else out += Saved.News(
                     NewsItem(k, s.getString("title"), s.optString("source"), s.optString("sourceId"), s.optLong("time"), s.getString("link"),
                         s.optString("tag"), s.optString("section"), s.optString("team").ifEmpty { null }, s.optString("image").ifEmpty { null }, false), at)
@@ -134,7 +134,7 @@ class Prefs(ctx: Context) {
 
     fun toggleSaved(v: Video): Boolean = toggle(v.id) {
         JSONObject().put("type", "video").put("channelId", v.channelId).put("channel", v.channel).put("title", v.title)
-            .put("time", v.time).put("thumb", v.thumb ?: "").put("sample", v.sample)
+            .put("time", v.time).put("thumb", v.thumb ?: "").put("sample", v.sample).put("short", v.short)
     }
 
     private fun toggle(id: String, make: () -> JSONObject): Boolean {

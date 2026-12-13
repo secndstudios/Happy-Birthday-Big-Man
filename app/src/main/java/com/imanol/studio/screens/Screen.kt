@@ -19,7 +19,8 @@ interface Host {
     fun showNews(id: String)
     fun say(message: String)
     fun openUrl(url: String)
-    fun openVideo(videoId: String, sample: Boolean)
+    /** Reproduce el vídeo dentro de la app, en una ventana emergente de cristal. */
+    fun openVideo(video: com.imanol.studio.data.Video)
     fun share(title: String, link: String)
     /** Ajustes que cambian el aspecto de toda la app. */
     fun restyle(recreate: Boolean)
