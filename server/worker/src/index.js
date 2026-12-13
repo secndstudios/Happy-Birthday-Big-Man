@@ -127,7 +127,7 @@ async function route(url, env, ctx) {
 
   if (p === '/yt/videos') {
     const ids = (q.get('channels') || '').split(',').filter((x) => /^UC[A-Za-z0-9_-]{22}$/.test(x)).slice(0, 15);
-    const lists = await Promise.all(ids.map((id) => cached(ctx, 'yt-v-' + id, 1800, () => fetchChannelVideos(id).then((videos) => ({ videos }))).then((r) => r.data.videos).catch(() => [])));
+    const lists = await Promise.all(ids.map((id) => cached(ctx, 'yt-v2-' + id, 1800, () => fetchChannelVideos(id).then((videos) => ({ videos }))).then((r) => r.data.videos).catch(() => [])));
     const videos = lists.flat().sort((a, b) => b.time.localeCompare(a.time));
     return json({ updated: new Date().toISOString(), videos }, 200, 600);
   }
