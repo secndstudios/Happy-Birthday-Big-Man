@@ -42,7 +42,9 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
     override var offline = false; private set
 
     private val main = Handler(Looper.getMainLooper())
-    private val pool = Executors.newFixedThreadPool(3)
+    private val pool = Executors.newFixedThreadPool(4)
+    /** Si el Worker no responde, durante 5 min se va directo a la copia (sin esperar 6 s cada vez). */
+    @Volatile private var workerDownUntil = 0L
     private val dir = File(ctx.filesDir, "datos").apply { mkdirs() }
     private val inflight = HashSet<String>()
     private val mem = HashMap<String, Entry>()
@@ -74,11 +76,14 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
         if (!inflight.add(key)) return
         pool.execute {
             val result = runCatching {
+                val toWorker = url.startsWith(Config.API_URL)
+                if (toWorker && fallback != null && System.currentTimeMillis() < workerDownUntil) return@runCatching fallback()
                 try {
-                    Net.get(url, if (url.startsWith(Config.API_URL)) 6_000 else 12_000)
+                    Net.get(url, if (toWorker) 6_000 else 12_000)
                 } catch (h: HttpError) {
                     if (h.code == 404) MISSING else if (fallback != null) fallback() else throw h
                 } catch (io: IOException) {
+                    if (url.startsWith(Config.API_URL)) workerDownUntil = System.currentTimeMillis() + 5 * 60_000L
                     fallback?.invoke() ?: throw io
                 }
             }

@@ -11,7 +11,7 @@ export function seasonCode(now = new Date()) {
   return 'E' + y;
 }
 
-const titleCase = (s) => (s || '').toLowerCase().replace(/(^|[\s'-])([a-záéíóúüñçšžčćđ])/g, (m, a, b) => a + b.toUpperCase());
+const titleCase = (s) => (s || '').toLowerCase().replace(/(^|[\s'.-])([a-záéíóúüñçšžčćđ])/g, (m, a, b) => a + b.toUpperCase());
 
 /** «HOWARD, MARKUS» → «Markus Howard». */
 export function personName(raw) {

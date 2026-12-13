@@ -27,8 +27,8 @@ class Prefs(ctx: Context) {
          * (decidido con Imanol el 13-12-2026): los índices van a través de sus fondos (SPY, QQQ, DIA).
          */
         val DEFAULT_PINS = listOf("SPY", "QQQ", "DIA", "EUR/USD", "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "TSLA")
-        /** Markus Howard (código de la Euroliga 011948) y Lucas Boyé. */
-        val DEFAULT_FOLLOW = listOf("bk-011948", "al-lucas-boye")
+        /** Damion Baugh (código de la Euroliga 014736) y Lucas Boyé. */
+        val DEFAULT_FOLLOW = listOf("bk-014736", "al-lucas-boye")
 
         /** Canales que vienen puestos (ids comprobados el 13-12-2026 con su RSS). */
         val DEFAULT_CHANNELS = listOf(
@@ -80,7 +80,7 @@ class Prefs(ctx: Context) {
         set(v) = putStrings("pins", v.distinct())
 
     var follow: List<String>
-        get() = strings("follow", DEFAULT_FOLLOW).map { if (it == "bk-markus-howard") "bk-011948" else it }
+        get() = strings("follow", DEFAULT_FOLLOW).map { if (it == "bk-damion-baugh") "bk-014736" else it }
         set(v) = putStrings("follow", v.distinct())
 
     var channels: List<Channel>

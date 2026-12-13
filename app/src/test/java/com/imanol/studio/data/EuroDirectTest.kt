@@ -26,6 +26,7 @@ class EuroDirectTest {
 
     @Test fun nombresYTemporada() {
         assertEquals("Markus Howard", EuroDirect.personName("HOWARD, MARKUS"))
+        assertEquals("A.J. Lawson", EuroDirect.personName("LAWSON, A.J."))
         assertEquals("E2026", EuroDirect.season(LocalDate.of(2026, 12, 13)))
         assertEquals("E2026", EuroDirect.season(LocalDate.of(2027, 3, 1)))
     }

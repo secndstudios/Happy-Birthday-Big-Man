@@ -26,7 +26,13 @@ object EuroDirect {
     fun personName(raw: String?): String {
         val parts = (raw ?: "").split(',').map { it.trim() }
         val full = if (parts.size > 1 && parts[1].isNotEmpty()) parts[1] + " " + parts[0] else parts[0]
-        return full.lowercase().split(' ').joinToString(" ") { w -> w.split('-').joinToString("-") { it.replaceFirstChar { c -> c.uppercase() } } }
+        val out = StringBuilder()
+        var up = true
+        for (c in full.lowercase()) {
+            out.append(if (up) c.uppercaseChar() else c)
+            up = c == ' ' || c == '-' || c == '.' || c == '\''
+        }
+        return out.toString()
     }
 
     private fun periodLabel(n: Int) = when {
