@@ -22,6 +22,9 @@ class EuroDirectTest {
         assertEquals("16/44", parsed.stats.first { it.label == "Triples" }.home)
         assertEquals("Final del partido.", parsed.plays.first().text)
         assertTrue(parsed.plays.size <= 15)
+        // Pestaña «Jugadores»: los de los dos equipos, con su lado.
+        assertTrue(parsed.players.any { it.side == "home" && it.name == "Markus Howard" && it.pts == 9 })
+        assertTrue(parsed.players.any { it.side == "away" })
     }
 
     @Test fun nombresYTemporada() {

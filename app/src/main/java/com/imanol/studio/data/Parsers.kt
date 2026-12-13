@@ -157,7 +157,7 @@ object Parsers {
                 stats = g.optJSONArray("stats").each { s -> TeamStat(s.str("label") ?: return@each null, s.optString("home", "–"), s.optString("away", "–")) },
                 plays = g.optJSONArray("plays").each { p -> Play(p.optString("t", ""), p.str("text") ?: return@each null) },
                 players = g.optJSONArray("players").each { p ->
-                    LiveLine(p.str("id") ?: return@each null, p.str("name") ?: "", p.int("pts") ?: 0, p.int("reb") ?: 0, p.int("ast") ?: 0, p.int("min") ?: 0, p.int("val") ?: 0)
+                    LiveLine(p.str("id") ?: return@each null, p.str("name") ?: "", p.int("pts") ?: 0, p.int("reb") ?: 0, p.int("ast") ?: 0, p.int("min") ?: 0, p.int("val") ?: 0, p.str("side") ?: "")
                 },
             )
         }

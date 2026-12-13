@@ -103,11 +103,11 @@ export function mapLive(game, header, box, pbp) {
     [['Rebotes', 'TotalRebounds'], ['Asistencias', 'Assistances'], ['Pérdidas', 'Turnovers'], ['Robos', 'Steals'], ['Tapones', 'BlocksFavour']]
       .map(([label, k]) => ({ label, home: String(h.totr?.[k] ?? '–'), away: String(a.totr?.[k] ?? '–') })),
   ) : [];
-  const us = [h, a].find((s) => (s?.PlayersStats || []).some((p) => (p.Team || '').trim() === TEAM));
-  const lines = (us?.PlayersStats || []).map((p) => ({
-    id: 'bk-' + (p.Player_ID || '').trim().replace(/^P/, ''), name: personName(p.Player),
-    pts: p.Points ?? 0, reb: p.TotalRebounds ?? 0, ast: p.Assistances ?? 0, min: minutes(p.Minutes), val: p.Valuation ?? 0,
-  })).filter((p) => p.min > 0 || p.pts > 0);
+  // Estadística de cada jugador de los dos equipos (pestaña «Jugadores» del marcador).
+  const lines = [[h, 'home'], [a, 'away']].flatMap(([side, name]) => (side?.PlayersStats || []).map((p) => ({
+    id: 'bk-' + (p.Player_ID || '').trim().replace(/^P/, ''), name: personName(p.Player), side: name,
+    pts: p.Points ?? 0, reb: p.TotalRebounds ?? 0, ast: p.Assistances ?? 0, min: Math.round(minutes(p.Minutes)), val: p.Valuation ?? 0,
+  }))).filter((p) => p.min > 0 || p.pts > 0);
   return {
     id: 'euro-' + game.gameCode, team: 'baskonia', sport: 'basket', comp: 'Euroliga', round: 'Jornada ' + game.round,
     status: live ? 'live' : game.played || header?.GameTime === '40:00' ? 'final' : 'scheduled',

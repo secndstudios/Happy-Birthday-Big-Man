@@ -1,5 +1,5 @@
 // Studio API (Cloudflare Worker, plan gratis). Las claves viven como secrets del Worker, nunca en la app.
-import { cached } from './cache.js';
+import { cached, store } from './cache.js';
 import * as EL from './euroleague.js';
 import { football, ALAVES_ROSTER } from './football.js';
 import { fetchQuotes, fetchSeries, fetchSearch, usMarketOpen, PERIODS } from './quotes.js';
@@ -80,7 +80,7 @@ async function route(url, env, ctx) {
     // Cada valor se guarda por separado. El plan gratis permite 8 consultas por minuto, así que en cada
     // petición se renuevan como mucho 7 (los más viejos) y el resto se sirve de la caché.
     const ttl = (usMarketOpen() ? 900 : 7200) * 1000;
-    const cache = caches.default;
+    const cache = await store();
     const keyOf = (s) => 'https://studio-cache.internal/q1-' + encodeURIComponent(s);
     const now = Date.now();
     const entries = await Promise.all(symbols.map(async (s) => { const r = await cache.match(keyOf(s)); return r ? r.json() : null; }));

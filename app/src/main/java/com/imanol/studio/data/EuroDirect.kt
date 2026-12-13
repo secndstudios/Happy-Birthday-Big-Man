@@ -91,6 +91,18 @@ object EuroDirect {
                 plays.put(JSONObject().put("t", p.optString("MARKERTIME").removePrefix("0")).put("text", text))
             }
         }
+        val players = org.json.JSONArray()
+        listOf(0 to "home", 1 to "away").forEach { (i, side) ->
+            val list = sides?.optJSONObject(i)?.optJSONArray("PlayersStats") ?: return@forEach
+            for (j in 0 until list.length()) {
+                val p = list.optJSONObject(j) ?: continue
+                val mins = p.optString("Minutes").split(':').firstOrNull()?.trim()?.toIntOrNull() ?: 0
+                if (mins <= 0 && p.optInt("Points") <= 0) continue
+                players.put(JSONObject().put("id", "bk-" + p.optString("Player_ID").trim().removePrefix("P")).put("name", personName(p.optString("Player")))
+                    .put("side", side).put("pts", p.optInt("Points")).put("reb", p.optInt("TotalRebounds")).put("ast", p.optInt("Assistances"))
+                    .put("min", mins).put("val", p.optInt("Valuation")))
+            }
+        }
         fun score(k: String, fallback: Int?): Any = header.optString(k).trim().toIntOrNull() ?: fallback ?: JSONObject.NULL
         return JSONObject()
             .put("id", "euro-" + f.code).put("team", "baskonia").put("sport", "basket").put("comp", "Euroliga").put("round", "")
@@ -99,6 +111,6 @@ object EuroDirect {
             .put("period", period).put("periodLabel", if (live) periodLabel(period) else "")
             .put("home", JSONObject().put("name", f.home).put("short", f.home).put("score", score("ScoreA", f.homeScore)))
             .put("away", JSONObject().put("name", f.away).put("short", f.away).put("score", score("ScoreB", f.awayScore)))
-            .put("periods", periods).put("stats", stats).put("plays", plays)
+            .put("periods", periods).put("stats", stats).put("plays", plays).put("players", players)
     }
 }

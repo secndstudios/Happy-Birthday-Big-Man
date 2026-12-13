@@ -56,7 +56,7 @@ data class Player(val id: String, val name: String, val team: String, val pos: S
 data class SymbolHit(val id: String, val name: String, val full: String, val kind: String)
 
 /** Línea de un jugador nuestro en el partido en directo (para el aviso de «Mis jugadores»). */
-data class LiveLine(val id: String, val name: String, val pts: Int, val reb: Int, val ast: Int, val min: Int, val value: Int)
+data class LiveLine(val id: String, val name: String, val pts: Int, val reb: Int, val ast: Int, val min: Int, val value: Int, val side: String = "")
 
 data class Team(val team: String, val sport: String, val club: String, val players: List<Player>)
 

@@ -1,6 +1,11 @@
 // Caché del Worker. Si una fuente falla, se devuelve el último dato bueno con su hora.
+/** Caché del sistema: caches.default en Cloudflare; en Deno Deploy, una caché con nombre. */
+export async function store() {
+  return globalThis.caches?.default ?? (await caches.open('studio'));
+}
+
 export async function cached(ctx, key, ttlSec, fn) {
-  const cache = caches.default;
+  const cache = await store();
   const url = 'https://studio-cache.internal/' + encodeURIComponent(key);
   const hit = await cache.match(url);
   const old = hit ? await hit.json() : null;

@@ -120,10 +120,36 @@ class ScoreScreen(host: Host, private val gameId: String) : Screen(host) {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             }
         }
-        out += block("tabs") { ctx ->
-            ctx.segmented(listOf(if (football) "Partes" else "Cuartos", "Estadísticas", "Jugadas"), part, heightDp = 48) { part = it; host.refresh() }
+        // Pestañas: los jugadores solo salen si la fuente los da (Euroliga).
+        val tabs = listOfNotNull(if (football) "Partes" else "Cuartos", "Estadísticas", if (g.players.isNotEmpty()) "Jugadores" else null, "Jugadas")
+        if (part >= tabs.size) part = 0
+        out += block("tabs") { ctx -> ctx.segmented(tabs, part, heightDp = 48) { part = it; host.refresh() } }
+        val which = when (tabs[part]) { "Estadísticas" -> 1; "Jugadores" -> 3; "Jugadas" -> 2; else -> 0 }
+        if (which == 3) {
+            for ((side, team) in listOf("home" to g.home, "away" to g.away)) {
+                val lines = g.players.filter { it.side == side }.sortedByDescending { it.pts }
+                if (lines.isEmpty()) continue
+                out += block("box-$side") { ctx ->
+                    ctx.card().apply {
+                        val head = ctx.hbox(10).pad(16, 14, 16, 6)
+                        ctx.crest(host, team.crest, 28)?.let { head.add(it, dp(28), dp(28)) }
+                        head.add(ctx.title(team.short, 1.15f), 0, WRAP, 1f)
+                        head.add(ctx.text("pts · reb · ast · min", 0.7f, color = Look.muted), WRAP, WRAP)
+                        add(head)
+                        lines.forEach { l ->
+                            add(ctx.line())
+                            val r = ctx.hbox(8).pad(16, 10)
+                            r.add(ctx.text(l.name, 0.95f, Weight.MEDIUM, lines = 1), 0, WRAP, 1f)
+                            r.add(ctx.text("${l.pts} · ${l.reb} · ${l.ast} · ${l.min}'", 0.95f, Weight.BOLD, mono = true), WRAP, WRAP)
+                            r.contentDescription = "${l.name}: ${l.pts} puntos, ${l.reb} rebotes, ${l.ast} asistencias, ${l.min} minutos"
+                            r.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                            add(r)
+                        }
+                    }
+                }
+            }
         }
-        out += when (part) {
+        if (which != 3) out += when (which) {
             0 -> block("periods") { ctx -> ctx.periodsCard(g, football) }
             1 -> block("stats") { ctx ->
                 ctx.card().apply {

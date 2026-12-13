@@ -96,8 +96,12 @@ class AlertsWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params)
     }
 
     /** Del Worker y, si está bloqueado, de la copia en GitHub Pages. */
-    private fun get(path: String, copy: String): String =
-        try { Net.get(Config.API_URL + path, 6_000) } catch (e: java.io.IOException) { Net.get(Config.PAGES_URL + "/api/" + copy) }
+    private fun get(path: String, copy: String): String {
+        for (base in Config.API_URLS) {
+            try { return Net.get(base + path, 6_000) } catch (_: java.io.IOException) {}
+        }
+        return Net.get(Config.PAGES_URL + "/api/" + copy)
+    }
 
     private fun mine(team: String) = (team == "baskonia" && prefs.on("favB")) || (team == "alaves" && prefs.on("favA"))
 
