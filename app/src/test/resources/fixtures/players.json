@@ -1,0 +1,4 @@
+{"teams":[
+ {"team":"baskonia","sport":"basket","club":"Baskonia","players":[{"id":"bk-1","name":"Markus Howard","pos":"Base","photo":null},{"name":"Sin id"}]},
+ {"team":"alaves","sport":"football","club":"Alavés","players":[{"id":"al-1","name":"Antonio Sivera","pos":"Portero"}]}
+]}

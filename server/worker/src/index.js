@@ -1,0 +1,136 @@
+// Studio API (Cloudflare Worker, plan gratis). Las claves viven como secrets del Worker, nunca en la app.
+import { cached } from './cache.js';
+import * as EL from './euroleague.js';
+import { football, ALAVES_ROSTER } from './football.js';
+import { fetchQuotes, fetchSeries, fetchSearch, usMarketOpen, PERIODS } from './quotes.js';
+import { fetchChannelVideos, fetchChannelSearch } from './youtube.js';
+
+const json = (body, status = 200, maxAge = 30) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=' + maxAge } });
+
+const out = (r, extra = {}) => ({ updated: new Date(r.at).toISOString(), ...(r.stale ? { stale: true } : {}), ...extra, ...r.data });
+
+async function euroGames(ctx) {
+  const season = EL.seasonCode();
+  return { season, ...(await cached(ctx, 'el-games-' + season, 600, () => EL.fetchGames(season).then((games) => ({ games })))) };
+}
+
+/** Partido del Baskonia que se juega ahora (de 30 min antes a 3 h después de la hora). */
+async function euroLive(ctx) {
+  const { season, data } = await euroGames(ctx);
+  const now = Date.now();
+  const g = data.games.find((x) => now > Date.parse(x.time) - 30 * 60e3 && now < Date.parse(x.time) + 3 * 3600e3);
+  if (!g) return [];
+  const r = await cached(ctx, 'el-live-' + season + '-' + g.gameCode, 30, async () => {
+    const [header, box, pbp] = await Promise.all(['Header', 'Boxscore', 'PlaybyPlay'].map((w) => EL.fetchLive(season, g.gameCode, w).catch(() => null)));
+    return { game: EL.mapLive(g, header, box, pbp) };
+  });
+  return [r.data.game];
+}
+
+async function footballLive(ctx, env) {
+  if (!env.FOOTBALL_DATA_KEY) return [];
+  const r = await cached(ctx, 'fb-live', 60, () => football(env).live(env).then((games) => ({ games })));
+  return r.data.games;
+}
+
+async function route(url, env, ctx) {
+  const p = url.pathname.replace(/\/+$/, '') || '/';
+  const q = url.searchParams;
+
+  if (p === '/' || p === '/health') return json({ ok: true, name: 'Studio API', keys: { twelveData: !!env.TWELVE_DATA_KEY, footballData: !!env.FOOTBALL_DATA_KEY, youtube: !!env.YOUTUBE_KEY } }, 200, 0);
+
+  if (p === '/live') {
+    const [b, f] = await Promise.all([euroLive(ctx).catch(() => []), footballLive(ctx, env).catch(() => [])]);
+    return json({ updated: new Date().toISOString(), games: [...b, ...f] }, 200, 20);
+  }
+
+  if (p === '/fixtures') {
+    const { data } = await euroGames(ctx);
+    const now = Date.now();
+    const bas = EL.toFixtures(data.games.filter((g) => Date.parse(g.time) > now - 5 * 86400e3).slice(0, 8));
+    let ala = [];
+    if (env.FOOTBALL_DATA_KEY) {
+      ala = (await cached(ctx, 'fb-fixtures', 3600, () => football(env).fixtures(env).then((list) => ({ list }))).catch(() => ({ data: { list: [] } }))).data.list;
+    }
+    return json({ updated: new Date().toISOString(), fixtures: [...bas, ...ala].sort((a, b) => Date.parse(a.time) - Date.parse(b.time)) }, 200, 300);
+  }
+
+  if (p === '/players') {
+    const team = q.get('team') || 'baskonia';
+    if (team === 'alaves') return json({ teams: [{ team: 'alaves', sport: 'football', club: 'Alavés', manual: true, players: ALAVES_ROSTER }] }, 200, 3600);
+    const season = EL.seasonCode();
+    const r = await cached(ctx, 'el-people-' + season, 86400, () => EL.fetchPeople(season).then((players) => ({ players })));
+    return json({ updated: new Date(r.at).toISOString(), teams: [{ team: 'baskonia', sport: 'basket', club: 'Baskonia', players: r.data.players }] }, 200, 3600);
+  }
+
+  if (p === '/player') {
+    const id = q.get('id') || '';
+    if (id.startsWith('al-')) return json({ error: 'Sin estadísticas en la versión gratuita de football-data.org' }, 404, 3600);
+    const season = EL.seasonCode();
+    const { data } = await euroGames(ctx);
+    const played = data.games.filter((g) => g.played).slice(-40);
+    // Caché hasta el siguiente partido: la clave cambia cuando hay un partido jugado más.
+    const r = await cached(ctx, 'el-season-' + season + '-' + played.length, 7 * 86400, async () => {
+      const boxes = await Promise.all(played.map((g) => EL.fetchLive(season, g.gameCode, 'Boxscore').then((box) => ({ game: g, box })).catch(() => null)));
+      return { players: EL.seasonFromBoxes(boxes.filter(Boolean)) };
+    });
+    const s = r.data.players[id];
+    return s ? json({ updated: new Date(r.at).toISOString(), ...s }, 200, 3600) : json({ error: 'Sin partidos esta temporada' }, 404, 600);
+  }
+
+  if (p === '/quotes') {
+    if (!env.TWELVE_DATA_KEY) return json({ error: 'Falta la clave de Twelve Data' }, 503, 0);
+    const symbols = (q.get('symbols') || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean).slice(0, 20);
+    if (!symbols.length) return json({ quotes: [] });
+    // 15 min con la bolsa abierta; 2 h con la bolsa cerrada (gasta menos consultas).
+    const ttl = usMarketOpen() ? 900 : 7200;
+    const r = await cached(ctx, 'q-' + symbols.slice().sort().join(','), ttl, () => fetchQuotes(env, symbols).then((quotes) => ({ quotes })));
+    return json(out(r, { delayed: true }), 200, 300);
+  }
+
+  if (p === '/series') {
+    if (!env.TWELVE_DATA_KEY) return json({ error: 'Falta la clave de Twelve Data' }, 503, 0);
+    const symbol = (q.get('symbol') || '').toUpperCase();
+    const per = PERIODS[q.get('per')] ? q.get('per') : '1D';
+    const ttl = per === '1D' ? (usMarketOpen() ? 900 : 7200) : per === '1S' ? 3600 : 43200;
+    const r = await cached(ctx, 's-' + symbol + '-' + per, ttl, () => fetchSeries(env, symbol, per).then((values) => ({ symbol, per, values })));
+    return json(out(r), 200, 300);
+  }
+
+  if (p === '/symbols') {
+    if (!env.TWELVE_DATA_KEY) return json({ error: 'Falta la clave de Twelve Data' }, 503, 0);
+    const term = (q.get('q') || '').trim().slice(0, 40);
+    if (term.length < 2) return json({ results: [] });
+    const r = await cached(ctx, 'sym-' + term.toLowerCase(), 86400, () => fetchSearch(env, term).then((results) => ({ results })));
+    return json(out(r), 200, 3600);
+  }
+
+  if (p === '/yt/search') {
+    if (!env.YOUTUBE_KEY) return json({ error: 'Falta la clave de YouTube' }, 503, 0);
+    const term = (q.get('q') || '').trim().slice(0, 60);
+    if (term.length < 2) return json({ channels: [] });
+    const r = await cached(ctx, 'yt-s-' + term.toLowerCase(), 86400, () => fetchChannelSearch(env, term).then((channels) => ({ channels })));
+    return json(out(r), 200, 3600);
+  }
+
+  if (p === '/yt/videos') {
+    const ids = (q.get('channels') || '').split(',').filter((x) => /^UC[A-Za-z0-9_-]{22}$/.test(x)).slice(0, 15);
+    const lists = await Promise.all(ids.map((id) => cached(ctx, 'yt-v-' + id, 1800, () => fetchChannelVideos(id).then((videos) => ({ videos }))).then((r) => r.data.videos).catch(() => [])));
+    const videos = lists.flat().sort((a, b) => b.time.localeCompare(a.time));
+    return json({ updated: new Date().toISOString(), videos }, 200, 600);
+  }
+
+  return json({ error: 'No existe' }, 404, 3600);
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    if (request.method !== 'GET') return json({ error: 'Solo GET' }, 405, 0);
+    try {
+      return await route(new URL(request.url), env, ctx);
+    } catch (e) {
+      return json({ error: 'La fuente no responde', detail: String(e.message || e) }, 502, 0);
+    }
+  },
+};

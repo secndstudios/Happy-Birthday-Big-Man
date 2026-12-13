@@ -1,0 +1,7 @@
+{"generated":"2026-12-13T09:00:00+01:00","items":[
+ {"id":"a","title":"  Titular con espacios  ","source":"Piratas del Basket","sourceId":"piratas","time":"2026-12-13T08:11:00+01:00","link":"https://piratasdelbasket.net/a","tag":"NBA","section":"basket","team":null,"image":null},
+ {"id":"b","title":"Sin enlace: se descarta","source":"X","time":"2026-12-13T08:00:00+01:00"},
+ {"id":"c","title":"Mercados al alza","source":"Expansión","sourceId":"expansion","time":"2026-12-13T09:30:00+01:00","link":"https://www.expansion.com/c","tag":"Mercados","section":"econ","pol":false},
+ {"id":"d","title":"Debate en el Congreso","source":"Cinco Días","sourceId":"cincodias","time":"2026-12-12T10:00:00+01:00","link":"https://cincodias.elpais.com/d","tag":"Mundo","section":"econ","pol":true},
+ "esto no es un objeto"
+]}

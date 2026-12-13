@@ -1,0 +1,4 @@
+{"bk-1":{"acb":{"sport":"basket","comp":"acb","games":11,"min":24.5,"pts":15.2,"reb":2.9,"ast":3.1,"val":12.4,"t2":51.2,"t3":39.8,"ft":88.0,"stl":1.0,"blk":0.1,"tov":1.8,"ptsTotal":167,
+   "last":[{"rival":"Real Madrid","home":true,"us":88,"them":80,"date":"2026-12-12","line":{"pts":21,"reb":3,"ast":4,"min":27,"val":19}}]}},
+ "al-1":{"liga":{"sport":"football","comp":"liga","games":14,"minutes":1260,"conceded":15,"cleanSheets":4,"yellow":1,
+   "last":[{"rival":"Getafe","home":false,"us":0,"them":0,"date":"2026-12-07","line":{"min":90,"conceded":0}}]}}}

@@ -1,0 +1,5 @@
+{"updated":"2026-12-11T17:35:00+01:00","delayed":true,"quotes":[
+ {"id":"ibex","symbol":"IBEX","name":"IBEX 35","full":"IBEX 35 · Bolsa de Madrid","kind":"idx","price":12480.6,"prevClose":12376.6,"open":12390.0,"dayHigh":12500.2,"dayLow":12370.1,"yearHigh":12700.0,"yearLow":9800.5,"decimals":1,"currency":"","about":"Las 35 grandes.","series":{"1D":[12376.6,12400,12480.6],"1A":[9800.5,12480.6]}},
+ {"id":"brent","symbol":"BRENT","name":"Brent","price":71.4,"prevClose":72.3,"decimals":2,"currency":"$"},
+ {"id":"roto","name":"Sin precio","prevClose":1.0}
+]}

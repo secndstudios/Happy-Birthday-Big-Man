@@ -1,0 +1,434 @@
+package com.imanol.studio
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Parcelable
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.animation.PathInterpolator
+import android.widget.FrameLayout
+import android.widget.TextView
+import android.window.OnBackInvokedDispatcher
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.imanol.studio.core.Fmt
+import com.imanol.studio.screens.BirthdayScreen
+import com.imanol.studio.screens.ChannelsScreen
+import com.imanol.studio.screens.EconomyScreen
+import com.imanol.studio.screens.HomeScreen
+import com.imanol.studio.screens.Host
+import com.imanol.studio.screens.MatchesScreen
+import com.imanol.studio.screens.MoreScreen
+import com.imanol.studio.screens.PlayerScreen
+import com.imanol.studio.screens.PlayersScreen
+import com.imanol.studio.screens.PortfolioScreen
+import com.imanol.studio.screens.QuoteScreen
+import com.imanol.studio.screens.ReaderScreen
+import com.imanol.studio.screens.Route
+import com.imanol.studio.screens.SavedScreen
+import com.imanol.studio.screens.ScoreScreen
+import com.imanol.studio.screens.Screen
+import com.imanol.studio.screens.SearchScreen
+import com.imanol.studio.screens.SettingsScreen
+import com.imanol.studio.screens.SportsScreen
+import com.imanol.studio.screens.VideosScreen
+import com.imanol.studio.screens.changeText
+import com.imanol.studio.screens.pinnedQuotes
+import com.imanol.studio.screens.spokenQuote
+import com.imanol.studio.ui.Enter
+import com.imanol.studio.ui.Header
+import com.imanol.studio.ui.Look
+import com.imanol.studio.ui.RowsAdapter
+import com.imanol.studio.ui.RowsSpacing
+import com.imanol.studio.ui.TabBar
+import com.imanol.studio.ui.TickerView
+import com.imanol.studio.ui.dp
+import com.imanol.studio.ui.dpf
+
+/** Una sola Activity. Las pantallas son listas que se cambian dentro de «content». */
+class MainActivity : Activity(), Host {
+
+    private class Entry(val route: Route, var state: Parcelable? = null)
+
+    private val app get() = application as StudioApp
+    override val prefs get() = app.prefs
+    override val repo get() = app.repo
+
+    private lateinit var root: FrameLayout
+    private lateinit var content: FrameLayout
+    private lateinit var header: Header
+    private lateinit var tabBar: TabBar
+    private lateinit var toast: TextView
+
+    private val stack = ArrayList<Entry>()
+    private var screen: Screen? = null
+    private var list: RecyclerView? = null
+    private var adapter: RowsAdapter? = null
+    private var resumed = false
+
+    private var userScrolled = false
+    private var insetTop = 0
+    private var insetBottom = 0
+    private var ime = 0
+
+    private val hideToast = Runnable {
+        if (Look.anim) toast.animate().alpha(0f).setDuration(200).withEndAction { toast.visibility = View.GONE }.start()
+        else toast.visibility = View.GONE
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        Look.load(this, prefs)
+        setTheme(if (Look.dark) R.style.Theme_Studio else R.style.Theme_Studio_Light)
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+        root = findViewById(R.id.root)
+        content = findViewById(R.id.content)
+        header = findViewById(R.id.header)
+        tabBar = findViewById(R.id.tabbar)
+        toast = findViewById(R.id.toast)
+
+        root.setBackgroundColor(Look.bg)
+        content.setBackgroundColor(Look.bg)
+        edgeToEdge()
+
+        header.source = content
+        tabBar.source = content
+        header.onSearch = { go(Route(Route.BUSCAR)) }
+        header.onSettings = { go(Route(Route.AJUSTES)) }
+        header.onBack = { back() }
+        header.ticker.onPick = { id -> if (id.isEmpty()) tab(3) else go(Route(Route.VALOR, id)) }
+        tabBar.onPick = { tab(it) }
+        header.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) updatePadding() }
+        tabBar.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) updatePadding() }
+
+        toast.apply {
+            setTextColor(Look.ink)
+            textSize = Look.base * 0.9f
+            typeface = Look.regular
+            setLineSpacing(0f, 1.3f)
+            background = com.imanol.studio.ui.GlassDrawable(dpf(14f), Look.toastBg)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        applyChrome()
+
+        savedInstanceState?.getStringArrayList("stack")?.forEach { stack += Entry(Route.decode(it)) }
+        if (stack.isEmpty()) stack += Entry(Route(Route.INICIO))
+        // Solo en la versión de pruebas: abrir una pantalla concreta con
+        // adb shell am start -n com.imanol.studio/.MainActivity --es ruta "valor|ibex"
+        val debuggable = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (debuggable && savedInstanceState == null) intent?.getStringExtra("ruta")?.let { r ->
+            stack.clear()
+            stack += Entry(Route(Route.INICIO))
+            Route.decode(r).takeIf { it.name != Route.INICIO }?.let { stack += Entry(it) }
+            if (Route.decode(r).name in Route.TABS) { stack.clear(); stack += Entry(Route.decode(r)) }
+        }
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
+        }
+        repo.onChange = { refresh(); updateTicker() }
+        // Avisos: se preparan después del primer fotograma para no retrasar el arranque.
+        root.postDelayed({
+            if (Build.VERSION.SDK_INT >= 33 && !prefs.on("askedNotif") &&
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                prefs.set("askedNotif", true)
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+            }
+            Thread { com.imanol.studio.alerts.Alerts.setup(applicationContext, prefs) }.start()
+            com.imanol.studio.ui.Images.trim()
+        }, 1500)
+        show(animate = false)
+    }
+
+    /** Mientras la app está abierta, vuelve a pedir lo que caduque (cada 30 s mira; el Repo decide). */
+    private val tick = object : Runnable {
+        override fun run() {
+            repo.refresh()
+            root.postDelayed(this, 30_000)
+        }
+    }
+
+    @Deprecated("Solo se usa por debajo de Android 13")
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() = back()
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putStringArrayList("stack", ArrayList(stack.map { it.route.encode() }))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        screen?.onShow()
+        root.removeCallbacks(tick)
+        root.post(tick)
+    }
+
+    override fun onPause() {
+        resumed = false
+        root.removeCallbacks(tick)
+        screen?.onHide()
+        super.onPause()
+    }
+
+    // ---------- Pantalla completa con la cabecera y la barra flotando encima ----------
+
+    @Suppress("DEPRECATION")
+    private fun edgeToEdge() {
+        val light = !Look.dark
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+            val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if (light) mask else 0, mask)
+        } else {
+            var flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            if (light) flags = flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            window.decorView.systemUiVisibility = flags
+        }
+        // Barra de navegación del sistema casi opaca: con los tres botones no se mezcla con el contenido.
+        window.navigationBarColor = (Look.bg and 0x00FFFFFF) or 0xE6000000.toInt()
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
+        root.setOnApplyWindowInsetsListener { _, ins ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val bars = ins.getInsets(WindowInsets.Type.systemBars())
+                insetTop = bars.top; insetBottom = bars.bottom
+                ime = ins.getInsets(WindowInsets.Type.ime()).bottom.let { if (it > insetBottom) it else 0 }
+            } else {
+                insetTop = ins.systemWindowInsetTop
+                val b = ins.systemWindowInsetBottom
+                ime = if (b > dp(120)) b else 0
+                insetBottom = if (ime > 0) ins.stableInsetBottom else b
+            }
+            header.setTopInset(insetTop)
+            (tabBar.layoutParams as FrameLayout.LayoutParams).bottomMargin = dp(14) + insetBottom
+            tabBar.visibility = if (ime > 0) View.GONE else View.VISIBLE
+            tabBar.requestLayout()
+            updatePadding()
+            ins
+        }
+    }
+
+    private fun updatePadding() {
+        val rv = list ?: return
+        val s = screen ?: return
+        val top = header.height + dp(s.topGapDp)
+        val bottom = if (ime > 0) ime + dp(16) else tabBar.height + dp(14) + insetBottom + dp(24)
+        if (rv.paddingTop != top || rv.paddingBottom != bottom) {
+            // Si la lista aún no se ha movido, que siga arriba del todo con el nuevo hueco.
+            val atTop = !rv.canScrollVertically(-1) || (rv.layoutManager as LinearLayoutManager).findFirstVisibleItemPosition() == 0 && stack.last().state == null && !userScrolled
+            rv.setPadding(0, top, 0, bottom)
+            if (atTop) rv.scrollToPosition(0)
+        }
+        (toast.layoutParams as FrameLayout.LayoutParams).bottomMargin =
+            if (ime > 0) ime + dp(12) else tabBar.height + dp(14) + insetBottom + dp(12)
+        toast.requestLayout()
+    }
+
+    // ---------- Navegación ----------
+
+    private fun make(r: Route): Screen = when (r.name) {
+        Route.INICIO -> HomeScreen(this)
+        Route.DEPORTES -> SportsScreen(this, r.arg)
+        Route.VIDEOS -> VideosScreen(this)
+        Route.ECONOMIA -> EconomyScreen(this)
+        Route.MAS -> MoreScreen(this)
+        Route.CUMPLE -> BirthdayScreen(this)
+        Route.MARCADOR -> ScoreScreen(this, r.arg)
+        Route.PARTIDOS -> MatchesScreen(this)
+        Route.VALOR -> QuoteScreen(this, r.arg)
+        Route.MI_BOLSA -> PortfolioScreen(this)
+        Route.CANALES -> ChannelsScreen(this)
+        Route.JUGADORES -> PlayersScreen(this)
+        Route.JUGADOR -> PlayerScreen(this, r.arg)
+        Route.BUSCAR -> SearchScreen(this)
+        Route.GUARDADOS -> SavedScreen(this)
+        Route.LECTOR -> ReaderScreen(this, r.arg)
+        Route.AJUSTES -> SettingsScreen(this)
+        else -> HomeScreen(this)
+    }
+
+    private fun show(animate: Boolean) {
+        screen?.onHide()
+        val e = stack.last()
+        val s = make(e.route)
+        screen = s
+        header.setTitle(s.title)
+        header.showBack(stack.size > 1)
+        tabBar.select(s.tab, animate)
+
+        val rv = RecyclerView(this).apply {
+            layoutManager = LinearLayoutManager(context)
+            itemAnimator = null
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+            // La lista se queda el foco para no saltar a una tarjeta del final al abrir.
+            descendantFocusability = android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS
+            isFocusable = true
+        }
+        val ad = RowsAdapter()
+        rv.adapter = ad
+        userScrolled = false
+        rv.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(r: RecyclerView, state: Int) { if (state == RecyclerView.SCROLL_STATE_DRAGGING) userScrolled = true }
+        })
+        rv.addItemDecoration(RowsSpacing(ad))
+        Enter.fresh = animate && Look.anim
+        ad.submit(s.rows())
+        e.state?.let { rv.layoutManager?.onRestoreInstanceState(it) }
+        content.removeAllViews()
+        content.addView(rv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        if (Build.VERSION.SDK_INT >= 28) content.accessibilityPaneTitle = s.title
+        list = rv
+        adapter = ad
+        rv.requestFocus()
+        updatePadding()
+        if (animate && Look.anim) {
+            // Al entrar: aparece y sube 12 dp en 320 ms.
+            rv.alpha = 0f
+            rv.translationY = dpf(12f)
+            rv.animate().alpha(1f).translationY(0f).setDuration(320).setInterpolator(PathInterpolator(0.2f, 0.8f, 0.2f, 1f)).start()
+        }
+        rv.postDelayed({ Enter.fresh = false }, 700)
+        if (resumed) s.onShow()
+    }
+
+    private fun saveScroll() {
+        stack.lastOrNull()?.state = list?.layoutManager?.onSaveInstanceState()
+    }
+
+    override fun go(route: Route) {
+        if (stack.last().route == route) return
+        saveScroll()
+        stack += Entry(route)
+        show(true)
+    }
+
+    override fun replace(route: Route) {
+        stack[stack.lastIndex] = Entry(route)
+        show(true)
+    }
+
+    override fun tab(index: Int) {
+        val r = Route(Route.TABS[index])
+        if (stack.size == 1 && stack[0].route == r) {
+            list?.smoothScrollToPosition(0)
+            return
+        }
+        stack.clear()
+        stack += Entry(r)
+        show(true)
+    }
+
+    override fun back() {
+        when {
+            stack.size > 1 -> { stack.removeAt(stack.lastIndex); show(true) }
+            stack[0].route.name != Route.INICIO -> tab(0)
+            else -> finish()
+        }
+    }
+
+    override fun refresh() {
+        val s = screen ?: return
+        Enter.fresh = false
+        header.setTitle(s.title)
+        adapter?.submit(s.rows())
+    }
+
+    // ---------- Aspecto ----------
+
+    override fun restyle(recreate: Boolean) {
+        if (recreate) {
+            saveScroll()
+            recreate()
+            return
+        }
+        Look.load(this, prefs)
+        applyChrome()
+    }
+
+    private fun applyChrome() {
+        header.restyle()
+        tabBar.restyle()
+        tabBar.showLabels(prefs.on("navNames"))
+        updateTicker()
+    }
+
+    private var tickerSig = ""
+
+    private fun updateTicker() {
+        val pins = pinnedQuotes(this)
+        header.showTicker(prefs.on("ticker") && pins.isNotEmpty())
+        val sig = pins.joinToString { it.id + it.price + it.pct } + prefs.changeInPoints + Look.anim
+        if (sig == tickerSig) return
+        tickerSig = sig
+        header.ticker.setItems(pins.map {
+            TickerView.Item(it.id, it.name, Fmt.num(it.price, it.decimals), (if (it.pct >= 0) "▲ " else "▼ ") + changeText(it, prefs.changeInPoints),
+                Look.changeColor(it.pct), spokenQuote(it))
+        })
+    }
+
+    // ---------- Avisos, enlaces, vídeos y compartir ----------
+
+    override fun say(message: String) {
+        toast.removeCallbacks(hideToast)
+        toast.text = message
+        toast.visibility = View.VISIBLE
+        toast.alpha = 1f
+        toast.postDelayed(hideToast, 2600)
+    }
+
+    override fun openUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: ActivityNotFoundException) {
+            say("No hay ninguna app para abrir el enlace.")
+        }
+    }
+
+    override fun openVideo(videoId: String, sample: Boolean) {
+        if (sample) {
+            say("Vídeo de ejemplo. En la app real se abre en YouTube.")
+            return
+        }
+        if (prefs.on("wifi") && !onWifi()) {
+            say("Ahora no tienes wifi. Puedes quitar «Vídeos solo con wifi» en Ajustes.")
+            return
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$videoId")))
+        } catch (_: ActivityNotFoundException) {
+            openUrl("https://www.youtube.com/watch?v=$videoId")
+        }
+    }
+
+    private fun onWifi(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    }
+
+    override fun share(title: String, link: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "$title\n$link")
+        }
+        try {
+            startActivity(Intent.createChooser(send, "Compartir"))
+        } catch (_: ActivityNotFoundException) {
+            say("No hay ninguna app para compartir.")
+        }
+    }
+
+}

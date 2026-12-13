@@ -1,0 +1,3 @@
+{"data":[{"symbol":"AAPL","instrument_name":"Apple Inc","exchange":"NASDAQ","mic_code":"XNAS","country":"United States","instrument_type":"Common Stock"},
+ {"symbol":"AAPL","instrument_name":"Apple Inc","exchange":"BMV","mic_code":"XMEX","country":"Mexico","instrument_type":"Common Stock"},
+ {"symbol":"EUR/USD","instrument_name":"Euro / US Dollar","exchange":"Forex","country":"","instrument_type":"Physical Currency"}]}

@@ -1,0 +1,12 @@
+name = "studio-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Proveedor de fútbol (ver src/football.js). Para pasar a API-Football Pro, añadirlo y cambiar esto.
+FOOTBALL_PROVIDER = "football-data"
+
+# Claves (nunca en el código): se guardan con
+#   npx wrangler secret put TWELVE_DATA_KEY
+#   npx wrangler secret put FOOTBALL_DATA_KEY
+#   npx wrangler secret put YOUTUBE_KEY

@@ -1,0 +1,9 @@
+{"updated":"2026-12-13T19:42:00+01:00","games":[
+ {"id":"g1","team":"baskonia","sport":"basket","comp":"Euroliga","round":"Jornada 17","status":"live","clock":"2:10","period":4,"periodLabel":"4.º cuarto",
+  "home":{"name":"Kosner Baskonia","short":"Baskonia","score":77},"away":{"name":"Olympiacos","score":75},
+  "periods":[[20,18],[19,21],[22,20],[16,null]],
+  "stats":[{"label":"Rebotes","home":"30","away":"28"},{"home":"sin etiqueta"}],
+  "plays":[{"t":"2:10","text":"Triple de Howard."}]},
+ {"id":"g2","team":"alaves","sport":"football","comp":"LaLiga","status":"scheduled","home":{"name":"Alavés"},"away":{"name":"Elche"}},
+ {"team":"sin id","home":{"name":"A"},"away":{"name":"B"}}
+]}

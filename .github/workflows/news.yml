@@ -1,0 +1,45 @@
+name: Noticias
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['server/**', '.github/workflows/news.yml']
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  news:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tests del servidor
+        run: node --test server/test/server.test.mjs
+      - name: Recuperar el último news.json (por si alguna fuente falla)
+        run: |
+          mkdir -p public
+          curl -sf "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/news.json" -o public/news.json || true
+      - name: Generar news.json
+        run: node server/news/build-news.mjs
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - id: deploy
+        uses: actions/deploy-pages@v4

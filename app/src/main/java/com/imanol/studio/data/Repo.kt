@@ -1,0 +1,202 @@
+package com.imanol.studio.data
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import com.imanol.studio.core.Config
+import com.imanol.studio.core.HttpError
+import com.imanol.studio.core.Net
+import com.imanol.studio.core.Prefs
+import java.io.File
+import java.io.IOException
+import java.net.URLEncoder
+import java.util.concurrent.Executors
+
+/**
+ * De dónde salen los datos. Todo se lee al instante de la caché en disco y, si está viejo,
+ * se pide en segundo plano; al llegar, onChange vuelve a pintar la pantalla.
+ * Sin red, la app sigue funcionando con lo último que tenga y enseña su hora.
+ */
+interface Repo {
+    var onChange: (() -> Unit)?
+    val offline: Boolean
+    fun news(): Timed<List<NewsItem>>
+    fun quotes(): Timed<List<Quote>>
+    fun quote(id: String): Quote?
+    fun series(id: String, per: String): DoubleArray?
+    fun teams(): List<Team>
+    fun season(playerId: String): Season?
+    fun seasonMissing(playerId: String): Boolean
+    fun live(): Timed<List<LiveGame>>
+    fun fixtures(): Timed<List<Fixture>>
+    fun videos(channels: List<Channel>): Timed<List<Video>>
+    /** null mientras se busca. */
+    fun searchChannels(q: String): List<Channel>?
+    fun searchSymbols(q: String): List<SymbolHit>?
+    /** Pide de nuevo lo que haya caducado. */
+    fun refresh()
+}
+
+class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
+    override var onChange: (() -> Unit)? = null
+    override var offline = false; private set
+
+    private val main = Handler(Looper.getMainLooper())
+    private val pool = Executors.newFixedThreadPool(3)
+    private val dir = File(ctx.filesDir, "datos").apply { mkdirs() }
+    private val inflight = HashSet<String>()
+    private val mem = HashMap<String, Entry>()
+    private val parsed = HashMap<String, Pair<Entry, Any?>>()
+
+    private class Entry(val text: String, val at: Long)
+
+    private fun entry(key: String): Entry? = mem[key] ?: File(dir, key).takeIf { it.exists() }?.let {
+        Entry(it.readText(), it.lastModified()).also { e -> mem[key] = e }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> read(key: String, parse: (String) -> T): T? {
+        val e = entry(key) ?: return null
+        parsed[key]?.let { (pe, v) -> if (pe === e) return v as T }
+        val v = runCatching { parse(e.text) }.getOrNull()
+        parsed[key] = e to v
+        return v
+    }
+
+    /** Pide url si lo guardado en key tiene más de ttlMs. Un 404 se guarda como «sin datos». */
+    private fun ensure(key: String, url: String, ttlMs: Long) {
+        if (url.contains("GITHUB_USER") || url.contains("WORKERS_SUBDOMAIN")) return
+        val e = entry(key)
+        if (e != null && System.currentTimeMillis() - e.at < ttlMs) return
+        if (!inflight.add(key)) return
+        pool.execute {
+            val result = runCatching {
+                try { Net.get(url) } catch (h: HttpError) { if (h.code == 404) "{\"missing\":true}" else throw h }
+            }
+            main.post {
+                inflight.remove(key)
+                result.onSuccess { text ->
+                    File(dir, key).writeText(text)
+                    mem[key] = Entry(text, System.currentTimeMillis())
+                    offline = false
+                    onChange?.invoke()
+                }.onFailure { err ->
+                    val wasOffline = offline
+                    offline = err is IOException && err !is HttpError
+                    if (wasOffline != offline) onChange?.invoke()
+                }
+            }
+        }
+    }
+
+    private fun api(path: String) = Config.API_URL + path
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+    private fun safe(s: String) = s.lowercase().replace(Regex("[^a-z0-9]+"), "_").take(60)
+    private fun sig(list: List<String>) = Integer.toHexString(list.joinToString(",").hashCode())
+
+    private val min = 60_000L
+    private fun <T> none() = Timed<List<T>>(emptyList(), 0, false)
+
+    override fun news(): Timed<List<NewsItem>> {
+        ensure("news.json", Config.NEWS_URL, prefs.refreshMinutes * min)
+        return read("news.json", Parsers::news) ?: none()
+    }
+
+    override fun quotes(): Timed<List<Quote>> {
+        val pins = prefs.pins
+        if (pins.isEmpty()) return none()
+        val key = "quotes-" + sig(pins)
+        ensure(key, api("/quotes?symbols=" + enc(pins.joinToString(","))), 5 * min)
+        val t = read(key, Parsers::quotes) ?: return none()
+        val byId = t.data.associateBy { it.id }
+        return t.copy(data = pins.mapNotNull { byId[it] })
+    }
+
+    override fun quote(id: String): Quote? {
+        quotes().data.firstOrNull { it.id == id }?.let { return it }
+        val key = "quote-" + safe(id)
+        ensure(key, api("/quotes?symbols=" + enc(id)), 5 * min)
+        return read(key, Parsers::quotes)?.data?.firstOrNull()
+    }
+
+    override fun series(id: String, per: String): DoubleArray? {
+        val key = "series-" + safe(id) + "-" + per
+        val ttl = when (per) { "1D" -> 10 * min; "1S" -> 60 * min; else -> 12 * 60 * min }
+        ensure(key, api("/series?symbol=" + enc(id) + "&per=" + per), ttl)
+        return read(key, Parsers::series)
+    }
+
+    override fun teams(): List<Team> {
+        val out = ArrayList<Team>()
+        for (t in listOf("baskonia", "alaves")) {
+            ensure("players-$t", api("/players?team=$t"), 24 * 60 * min)
+            read("players-$t", Parsers::teams)?.let(out::addAll)
+        }
+        return out
+    }
+
+    override fun season(playerId: String): Season? {
+        if (playerId.startsWith("al-")) return null
+        val key = "player-" + safe(playerId)
+        ensure(key, api("/player?id=" + enc(playerId) + "&comp=euro"), 6 * 60 * min)
+        return read(key) { if (Parsers.isMissing(it)) null else Parsers.season(org.json.JSONObject(it)) }
+    }
+
+    override fun seasonMissing(playerId: String): Boolean =
+        playerId.startsWith("al-") || entry("player-" + safe(playerId))?.let { Parsers.isMissing(it.text) } == true
+
+    override fun live(): Timed<List<LiveGame>> {
+        // Cada 30 s si hay partido cerca; si no, cada 10 min.
+        val soon = fixtures().data.any { kotlin.math.abs(it.time - System.currentTimeMillis()) < 3 * 60 * min }
+        ensure("live.json", api("/live"), if (soon) 30_000L else 10 * min)
+        return read("live.json", Parsers::live) ?: none()
+    }
+
+    override fun fixtures(): Timed<List<Fixture>> {
+        ensure("fixtures.json", api("/fixtures"), 60 * min)
+        return read("fixtures.json", Parsers::fixtures) ?: none()
+    }
+
+    override fun videos(channels: List<Channel>): Timed<List<Video>> {
+        val ids = channels.map { it.id }.filter { it.startsWith("UC") }
+        if (ids.isEmpty()) return none()
+        val key = "videos-" + sig(ids)
+        ensure(key, api("/yt/videos?channels=" + enc(ids.joinToString(","))), 30 * min)
+        return read(key, Parsers::videos) ?: none()
+    }
+
+    override fun searchChannels(q: String): List<Channel>? {
+        val t = q.trim()
+        if (t.length < 2) return emptyList()
+        val key = "yt-" + safe(t)
+        ensure(key, api("/yt/search?q=" + enc(t)), 24 * 60 * min)
+        return read(key, Parsers::channels)
+    }
+
+    override fun searchSymbols(q: String): List<SymbolHit>? {
+        val t = q.trim()
+        if (t.length < 2) return emptyList()
+        val key = "sym-" + safe(t)
+        ensure(key, api("/symbols?q=" + enc(t)), 24 * 60 * min)
+        return read(key, Parsers::symbols)
+    }
+
+    override fun refresh() {
+        news(); quotes(); fixtures(); live(); teams()
+        videos(prefs.channels)
+    }
+}
+
+/** Filtros que dependen de los Ajustes: fuentes activadas, equipos y política española. */
+object NewsFilter {
+    private val SOURCE_KEYS = mapOf(
+        "piratas" to "sP", "acb" to "sAcb", "euroliga" to "sEl", "nba" to "sNba",
+        "expansion" to "sExp", "cincodias" to "sCd", "bbcmundo" to "sBbc",
+    )
+
+    fun apply(items: List<NewsItem>, prefs: Prefs): List<NewsItem> = items.filter { n ->
+        val key = SOURCE_KEYS[n.sourceId]
+        (key == null || prefs.on(key)) && !(n.politics && prefs.on("noPol")) &&
+            !(n.team == "baskonia" && !prefs.on("favB")) && !(n.team == "alaves" && !prefs.on("favA"))
+    }
+}

@@ -1,0 +1,5 @@
+{"updated":"2026-12-13T09:00:00+01:00","fixtures":[
+ {"team":"alaves","comp":"LaLiga","home":"Alavés","away":"Elche","time":"2026-12-20T17:30:00+01:00","freeTv":true},
+ {"team":"baskonia","comp":"Euroliga","home":"Kosner Baskonia","away":"Olympiacos","time":"2026-12-17T20:30:00+01:00"},
+ {"team":"alaves","comp":"LaLiga","home":"Sin rival","time":"2026-12-21T17:30:00+01:00"}
+]}
