@@ -43,5 +43,17 @@ for (const item of unique) {
   } catch {}
   await new Promise((r) => setTimeout(r, 400));
 }
+// Traducciones e imágenes del servidor de Cloudflare (allí está la IA que traduce).
+try {
+  const res = await fetch('https://studio-api.unmasked756.workers.dev/news', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(60000) });
+  if (res.ok) {
+    const server = new Map(((await res.json()).items || []).map((i) => [i.id, i]));
+    for (const it of unique) {
+      const s = server.get(it.id);
+      if (s?.translated) { it.orig = s.orig; it.title = s.title; it.translated = true; }
+      if (!it.image && s?.image) it.image = s.image;
+    }
+  }
+} catch {}
 await writeFile(new URL('news.json', out), JSON.stringify({ generated: new Date().toISOString(), items: unique }));
 console.log(JSON.stringify(status, null, 1), unique.length, 'noticias');

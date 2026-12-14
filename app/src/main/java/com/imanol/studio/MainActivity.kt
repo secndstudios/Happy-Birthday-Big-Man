@@ -382,6 +382,10 @@ class MainActivity : Activity(), Host {
             add(text(n.tag, 0.8f * k, com.imanol.studio.ui.Weight.BOLD, Look.muted))
             add(title(n.title, 1.4f * k).apply { setLineSpacing(0f, 1.1f); accessibilityHeading() })
             add(text(n.source + ", " + Fmt.ago(n.time), 0.8f * k, color = Look.muted))
+            if (n.lang != "es" && n.original == null) {
+                val lang = com.imanol.studio.data.NewsFilter.LANG_NAME[n.lang] ?: n.lang
+                add(text("En $lang: la traducción llegará en unos minutos.", 0.75f * k, color = Look.muted))
+            }
             n.original?.let { orig ->
                 val from = com.imanol.studio.data.NewsFilter.LANG_NAME[n.lang] ?: n.lang
                 add(text("Traducido del $from. Original: «$orig»", 0.75f * k, color = Look.muted).apply { setLineSpacing(0f, 1.3f) })

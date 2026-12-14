@@ -106,7 +106,9 @@ fun newsRow(host: Host, n: NewsItem): Row = Row(
         } else h.thumb.visibility = View.GONE
         h.tag.text = n.tag
         h.title.text = n.title
-        h.meta.text = listOf(n.source, Fmt.ago(n.time)).filter { it.isNotEmpty() }.joinToString(", ")
+        val untranslated = n.lang != "es" && n.original == null
+        h.meta.text = listOf(n.source, Fmt.ago(n.time)).filter { it.isNotEmpty() }.joinToString(", ") +
+            (if (untranslated) " · en " + (com.imanol.studio.data.NewsFilter.LANG_NAME[n.lang] ?: n.lang) else "")
         h.body.onTap("${n.tag}. ${n.title}. ${n.source}. Abrir") { host.showNews(n.id) }
         bindSave(host, h.save, host.prefs.isSaved(n.id)) { host.prefs.toggleSaved(n) }
         h.share.onTap("Compartir: ${n.title}") { host.share(n.title, n.link) }

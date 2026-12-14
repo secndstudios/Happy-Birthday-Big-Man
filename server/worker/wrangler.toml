@@ -19,3 +19,8 @@ PAGES_URL = "https://secndstudios.github.io/Happy-Birthday-Big-Man"
 # Despertador: cada 10 minutos lanza la tarea de GitHub que actualiza la copia de datos.
 [triggers]
 crons = ["*/10 * * * *"]
+
+# Almacén KV (el mismo en todo el mundo): traducciones de titulares e imágenes de noticias.
+[[kv_namespaces]]
+binding = "STUDIO_KV"
+id = "925c5f2bb0724ba790acf248531f2907"

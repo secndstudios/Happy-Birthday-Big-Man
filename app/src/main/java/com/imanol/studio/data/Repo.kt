@@ -330,9 +330,9 @@ object NewsFilter {
 
     private fun keep(n: NewsItem, prefs: Prefs, econ: Set<String>): Boolean {
         val key = SOURCE_KEYS[n.sourceId]
-        // Economía: solo las fuentes elegidas. Las de otro idioma, solo si ya vienen traducidas.
+        // Economía: solo las fuentes elegidas. Si un titular de otro idioma aún no está traducido,
+        // se enseña igual, con su idioma indicado.
         if (n.section == "econ" && n.sourceId !in econ) return false
-        if (n.lang != "es" && n.original == null) return false
         return (key == null || prefs.on(key)) && !(n.politics && prefs.on("noPol")) &&
             !(n.team == "baskonia" && !prefs.on("favB")) && !(n.team == "alaves" && !prefs.on("favA"))
     }

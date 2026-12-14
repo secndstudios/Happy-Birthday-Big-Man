@@ -10,41 +10,48 @@ import { SOURCES } from '../../news/sources.mjs';
 const NEWS_UA = 'StudioNews/1.0 (regalo personal)';
 
 /** Noticias generadas en el servidor (las tareas programadas de GitHub no son fiables). */
+/** Almacén KV de Cloudflare: el mismo en todo el mundo (la caché es de cada centro de datos). */
+async function kvGet(env, key) {
+  try { return (await env.STUDIO_KV?.get(key, 'json')) || {}; } catch { return {}; }
+}
+function kvPut(env, ctx, key, value) {
+  if (env.STUDIO_KV) ctx.waitUntil(env.STUDIO_KV.put(key, JSON.stringify(value)).catch(() => {}));
+}
+
+const NL = String.fromCharCode(10);
+
 /**
- * Titulares en otros idiomas, traducidos al español con la IA de Cloudflare (Workers AI, dentro de la parte gratis).
- * Cada titular se traduce una sola vez (se recuerda 30 días) y como mucho 20 nuevos por pasada.
- * En Netlify no hay Workers AI: se piden las noticias ya traducidas al servidor de Cloudflare.
+ * Titulares en otros idiomas, traducidos al español con la IA de Cloudflare (Workers AI, parte gratuita).
+ * Se traducen por tandas de 20 en una sola petición (lista numerada) y cada titular solo una vez:
+ * las traducciones se guardan en KV. En Netlify no hay Workers AI: allí se piden ya traducidas.
  */
 async function translateTitles(env, ctx, items) {
-  // Todas las traducciones juntas en una sola entrada de la caché (cada lectura cuenta como petición).
-  const r = await cached(ctx, 'translations3', 30 * 86400, async () => ({})).catch(() => ({ data: {} }));
-  const done = { ...(r.data || {}) };
-  let fresh = 0;
-  for (const it of items) {
-    if (!it.lang || it.lang === 'es') continue;
-    if (!done[it.id] && env.AI && fresh < 20) {
-      fresh++;
-      try {
-        const out = await env.AI.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast', {
-          messages: [
-            { role: 'system', content: 'Eres traductor de un periódico económico de España. Traduce al español de España el titular que te den, con naturalidad y sin añadir nada. Responde solo con el titular traducido.' },
-            { role: 'user', content: it.title },
-          ],
-          max_tokens: 120,
-        });
-        const first = (out?.response || out?.choices?.[0]?.message?.content || '').trim().split(String.fromCharCode(10))[0].trim();
-        const t = first.replace(/^["«“']+|["»”']+$/g, '').trim();
-        if (t && t.length < 300) done[it.id] = t;
-      } catch {}
-    }
-    if (done[it.id]) { it.orig = it.title; it.title = done[it.id]; it.translated = true; }
+  const done = await kvGet(env, 'translations');
+  const todo = items.filter((i) => i.lang && i.lang !== 'es' && !done[i.id]).slice(0, 60);
+  let changed = false;
+  for (let k = 0; env.AI && k < todo.length; k += 20) {
+    const batch = todo.slice(k, k + 20);
+    try {
+      const out = await env.AI.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast', {
+        messages: [
+          { role: 'system', content: 'Eres traductor de un periódico económico de España. Traduce al español de España cada titular de la lista numerada, con naturalidad. Devuelve la misma lista numerada, un titular por línea, sin añadir nada más.' },
+          { role: 'user', content: batch.map((it, j) => (j + 1) + '. ' + it.title).join(NL) },
+        ],
+        max_tokens: 2000,
+      });
+      const text = out?.response || out?.choices?.[0]?.message?.content || '';
+      for (const line of text.split(NL)) {
+        const m = line.match(/^\s*(\d+)[.)]\s*(.+)$/);
+        const it = m && batch[Number(m[1]) - 1];
+        const t = m && m[2].trim().replace(/^["«“']+|["»”']+$/g, '').trim();
+        if (it && t && t.length < 300) { done[it.id] = t; changed = true; }
+      }
+    } catch {}
   }
-  if (fresh > 0) {
-    // Se guardan solo las de las noticias que siguen en portada, para que no crezca sin fin.
-    const keep = Object.fromEntries(items.filter((i) => done[i.id]).map((i) => [i.id, done[i.id]]));
-    const store = await (await import('./cache.js')).store();
-    ctx.waitUntil(store.put('https://studio-cache.internal/' + encodeURIComponent('translations3'),
-      new Response(JSON.stringify({ at: Date.now(), data: keep }), { headers: { 'Cache-Control': 'max-age=2592000' } })));
+  for (const it of items) if (done[it.id] && it.lang !== 'es') { it.orig = it.title; it.title = done[it.id]; it.translated = true; }
+  if (changed) {
+    // Solo las de las noticias que siguen en portada, para que no crezca sin fin.
+    kvPut(env, ctx, 'translations', Object.fromEntries(items.filter((i) => done[i.id]).map((i) => [i.id, done[i.id]])));
   }
 }
 
@@ -68,22 +75,21 @@ async function buildNews(ctx, env) {
   const unique = items.filter((i) => !seen.has(i.id) && seen.add(i.id)).sort((a, b) => b.time.localeCompare(a.time));
   if (!unique.length) throw new Error('Ninguna fuente de noticias responde');
   // Imágenes de vista previa ya conocidas (se guardan una semana) y como mucho 15 nuevas por pasada.
-  const imgs = await cached(ctx, 'news-images', 7 * 86400, async () => ({})).then((r) => ({ ...r.data }));
+  const imgs = await kvGet(env, 'news-images');
   let asked = 0;
+  let newImages = false;
   for (const it of unique) {
     if (it.image) continue;
     if (imgs[it.id]) { it.image = imgs[it.id]; continue; }
-    if (asked >= 15) continue;
+    if (asked >= 10) continue;
     asked++;
     try {
       const res = await fetch(it.link, { headers: { 'User-Agent': NEWS_UA, Accept: 'text/html' } });
-      if (res.ok) { it.image = ogImage((await res.text()).slice(0, 200000)); if (it.image) imgs[it.id] = it.image; }
+      if (res.ok) { it.image = ogImage((await res.text()).slice(0, 200000)); if (it.image) { imgs[it.id] = it.image; newImages = true; } }
     } catch {}
   }
   await translateTitles(env, ctx, unique);
-  const store = await (await import('./cache.js')).store();
-  ctx.waitUntil(store.put('https://studio-cache.internal/' + encodeURIComponent('news-images'),
-    new Response(JSON.stringify({ at: Date.now(), data: imgs }), { headers: { 'Cache-Control': 'max-age=604800' } })));
+  if (newImages) kvPut(env, ctx, 'news-images', Object.fromEntries(unique.filter((i) => imgs[i.id]).map((i) => [i.id, imgs[i.id]])));
   return { items: unique };
 }
 
@@ -123,7 +129,7 @@ async function route(url, env, ctx) {
   if (p === '/' || p === '/health') return json({ ok: true, name: 'Studio API', keys: { twelveData: !!env.TWELVE_DATA_KEY, footballData: !!env.FOOTBALL_DATA_KEY, youtube: !!env.YOUTUBE_KEY } }, 200, 0);
 
   if (p === '/news') {
-    const r = await cached(ctx, 'news4', 900, () => buildNews(ctx, env));
+    const r = await cached(ctx, 'news5', 900, () => buildNews(ctx, env));
     return json({ generated: new Date(r.at).toISOString(), ...(r.stale ? { stale: true } : {}), items: r.data.items }, 200, 300);
   }
 
