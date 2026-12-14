@@ -159,7 +159,7 @@ class AlertsWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params)
     /** Última hora: noticias nuevas del Baskonia o del Alavés. La primera vez solo se apunta la hora. */
     private fun breaking() {
         if (!prefs.on("aBreaking")) return
-        val news = Parsers.news(Net.get(Config.NEWS_URL)).data.filter { it.team != null && mine(it.team) }
+        val news = Parsers.news(runCatching { get("/news", "") }.getOrNull()?.takeIf { it.contains("items") } ?: Net.get(Config.NEWS_URL)).data.filter { it.team != null && mine(it.team) }
         val last = st.getLong("news", 0)
         val newest = news.maxOfOrNull { it.time } ?: return
         if (last > 0) news.filter { it.time > last }.take(2).forEach { Alerts.notify(applicationContext, "n:" + it.id, "Última hora · " + it.tag, it.title) }

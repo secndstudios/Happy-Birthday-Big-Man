@@ -80,7 +80,8 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
         for (base in Config.API_URLS) {
             if (!up(base)) continue
             try {
-                return Net.get(base + path, 6_000)
+                // Las noticias se generan en el servidor: la primera vez pueden tardar más.
+                return Net.get(base + path, if (path.startsWith("/news")) 20_000 else 6_000)
             } catch (h: HttpError) {
                 if (h.code == 404) throw h
                 last = h
@@ -160,7 +161,8 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
     private fun <T> none() = Timed<List<T>>(emptyList(), 0, false)
 
     override fun news(): Timed<List<NewsItem>> {
-        ensure("news.json", Config.NEWS_URL, prefs.refreshMinutes * min)
+        // Del servidor (siempre al día); si no responde ninguno, la copia de GitHub Pages.
+        ensure("news.json", api("/news"), prefs.refreshMinutes * min) { Net.get(Config.NEWS_URL) }
         return read("news.json", Parsers::news) ?: none()
     }
 

@@ -4,6 +4,42 @@ import * as EL from './euroleague.js';
 import { football, ALAVES_ROSTER } from './football.js';
 import { fetchQuotes, fetchSeries, fetchSearch, fetchLogo, usMarketOpen, PERIODS } from './quotes.js';
 import { fetchChannelVideos, fetchChannelSearch } from './youtube.js';
+import { parseFeed, toItems, ogImage } from '../../news/lib.mjs';
+import { SOURCES } from '../../news/sources.mjs';
+
+const NEWS_UA = 'StudioNews/1.0 (regalo personal)';
+
+/** Noticias generadas en el servidor (las tareas programadas de GitHub no son fiables). */
+async function buildNews(ctx) {
+  const items = [];
+  const lists = await Promise.all(SOURCES.map(async (src) => {
+    try {
+      const res = await fetch(src.url, { headers: { 'User-Agent': NEWS_UA, Accept: 'application/rss+xml, application/xml, text/xml' } });
+      return res.ok ? toItems(src, parseFeed(await res.text())) : [];
+    } catch { return []; }
+  }));
+  lists.forEach((l) => items.push(...l));
+  const seen = new Set();
+  const unique = items.filter((i) => !seen.has(i.id) && seen.add(i.id)).sort((a, b) => b.time.localeCompare(a.time));
+  if (!unique.length) throw new Error('Ninguna fuente de noticias responde');
+  // Imágenes de vista previa ya conocidas (se guardan una semana) y como mucho 15 nuevas por pasada.
+  const imgs = await cached(ctx, 'news-images', 7 * 86400, async () => ({})).then((r) => ({ ...r.data }));
+  let asked = 0;
+  for (const it of unique) {
+    if (it.image) continue;
+    if (imgs[it.id]) { it.image = imgs[it.id]; continue; }
+    if (asked >= 15) continue;
+    asked++;
+    try {
+      const res = await fetch(it.link, { headers: { 'User-Agent': NEWS_UA, Accept: 'text/html' } });
+      if (res.ok) { it.image = ogImage((await res.text()).slice(0, 200000)); if (it.image) imgs[it.id] = it.image; }
+    } catch {}
+  }
+  const store = await (await import('./cache.js')).store();
+  ctx.waitUntil(store.put('https://studio-cache.internal/' + encodeURIComponent('news-images'),
+    new Response(JSON.stringify({ at: Date.now(), data: imgs }), { headers: { 'Cache-Control': 'max-age=604800' } })));
+  return { items: unique };
+}
 
 const json = (body, status = 200, maxAge = 30) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=' + maxAge } });
@@ -39,6 +75,11 @@ async function route(url, env, ctx) {
   const q = url.searchParams;
 
   if (p === '/' || p === '/health') return json({ ok: true, name: 'Studio API', keys: { twelveData: !!env.TWELVE_DATA_KEY, footballData: !!env.FOOTBALL_DATA_KEY, youtube: !!env.YOUTUBE_KEY } }, 200, 0);
+
+  if (p === '/news') {
+    const r = await cached(ctx, 'news', 900, () => buildNews(ctx));
+    return json({ generated: new Date(r.at).toISOString(), ...(r.stale ? { stale: true } : {}), items: r.data.items }, 200, 300);
+  }
 
   if (p === '/live') {
     const [b, f] = await Promise.all([euroLive(ctx).catch(() => []), footballLive(ctx, env).catch(() => [])]);
