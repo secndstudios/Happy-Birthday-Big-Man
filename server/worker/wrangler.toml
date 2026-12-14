@@ -11,3 +11,7 @@ PAGES_URL = "https://secndstudios.github.io/Happy-Birthday-Big-Man"
 #   npx wrangler secret put TWELVE_DATA_KEY
 #   npx wrangler secret put FOOTBALL_DATA_KEY
 #   npx wrangler secret put YOUTUBE_KEY
+
+# Despertador: cada 10 minutos lanza la tarea de GitHub que actualiza la copia de datos.
+[triggers]
+crons = ["*/10 * * * *"]

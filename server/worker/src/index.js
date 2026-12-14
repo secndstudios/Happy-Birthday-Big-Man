@@ -184,7 +184,26 @@ async function route(url, env, ctx) {
   return json({ error: 'No existe' }, 404, 3600);
 }
 
+/**
+ * Despertador de Cloudflare (cada 10 min): pide a GitHub que ejecute la tarea de la copia de datos,
+ * porque las tareas programadas de GitHub en cuentas gratuitas se retrasan horas o no se ejecutan.
+ * El token solo puede lanzar y leer las tareas de este repositorio.
+ */
+async function dispatchCopy(env) {
+  if (!env.GITHUB_TOKEN) return;
+  const res = await fetch('https://api.github.com/repos/secndstudios/Happy-Birthday-Big-Man/actions/workflows/news.yml/dispatches', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + env.GITHUB_TOKEN, Accept: 'application/vnd.github+json', 'User-Agent': 'studio-cron', 'X-GitHub-Api-Version': '2022-11-28' },
+    body: JSON.stringify({ ref: 'main' }),
+  });
+  if (!res.ok) console.log('GitHub respondió', res.status, await res.text());
+}
+
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(dispatchCopy(env));
+  },
+
   async fetch(request, env, ctx) {
     if (request.method !== 'GET') return json({ error: 'Solo GET' }, 405, 0);
     try {

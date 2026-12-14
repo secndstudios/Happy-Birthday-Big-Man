@@ -2,7 +2,8 @@ name: Noticias y datos
 
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    # El despertador de verdad es el del Worker de Cloudflare (cada 10 min); esto queda de reserva.
+    - cron: '17 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -15,7 +16,7 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   news:
