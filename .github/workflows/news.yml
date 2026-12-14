@@ -56,5 +56,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
+      # A veces GitHub tarda en ver lo que se acaba de subir («No artifacts named github-pages»):
+      # se espera un poco y se vuelve a intentar.
       - id: deploy
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 45
+      - id: deploy2
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4
