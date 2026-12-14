@@ -45,6 +45,8 @@ object Parsers {
                 team = o.str("team"),
                 image = o.str("image"),
                 politics = o.optBoolean("pol", false),
+                lang = o.str("lang") ?: "es",
+                original = if (o.optBoolean("translated", false)) o.str("orig") else null,
             )
         }.sortedByDescending { it.time }
         return Timed(items, time(root.str("generated")), root.optBoolean("sample", false))

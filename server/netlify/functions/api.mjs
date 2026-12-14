@@ -9,6 +9,8 @@ const env = {
   TWELVE_DATA_KEY: process.env.TWELVE_DATA_KEY,
   FOOTBALL_DATA_KEY: process.env.FOOTBALL_DATA_KEY,
   YOUTUBE_KEY: process.env.YOUTUBE_KEY,
+  // Para las noticias traducidas (la traducción la hace el servidor de Cloudflare).
+  PRIMARY_URL: process.env.PRIMARY_URL || 'https://studio-api.unmasked756.workers.dev',
 };
 
 const ctx = { waitUntil: (p) => p.catch(() => {}) };

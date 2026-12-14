@@ -17,7 +17,7 @@ class Prefs(ctx: Context) {
             "favB" to true, "favA" to true,
             "aStart" to true, "aFinal" to true, "aQuarter" to false, "aBreaking" to false, "aMarket" to false, "aPlayer" to true,
             "hLive" to true, "hPlayers" to true, "ticker" to true, "hMarkets" to true, "hTiles" to true, "hLatest" to true, "hQuote" to true,
-            "sP" to true, "sAcb" to true, "sEl" to true, "sNba" to true, "sExp" to true, "sCd" to true, "sBbc" to true, "noPol" to true,
+            "sP" to true, "sCorreo" to true, "noPol" to true,
             "navNames" to false,
             "anim" to true, "glass" to true, "saver" to false, "wifi" to true,
         )
@@ -78,6 +78,11 @@ class Prefs(ctx: Context) {
         // Los fijados de la versión de prueba (índices europeos) ya no existen en la gratuita: se quitan.
         get() = strings("pins", DEFAULT_PINS).filter { it.isNotEmpty() && it == it.uppercase() }
         set(v) = putStrings("pins", v.distinct())
+
+    /** Fuentes de economía elegidas (por defecto, Expansión y Cinco Días). */
+    var econSources: List<String>
+        get() = strings("econSources", listOf("expansion", "cincodias"))
+        set(v) = putStrings("econSources", v.distinct())
 
     var follow: List<String>
         get() = strings("follow", DEFAULT_FOLLOW).map { if (it == "bk-damion-baugh") "bk-014736" else it }

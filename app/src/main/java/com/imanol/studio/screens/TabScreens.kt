@@ -393,6 +393,7 @@ class EconomyScreen(host: Host) : Screen(host) {
                 onTap("Mi curso: Inversión Racional. Abrir el curso") { openCourse(host) }
             }
         }
+        out += block("sources") { ctx -> ctx.sourcesLink(host) }
         val news = filteredNews(host).filter { it.section == "econ" && (filter == "todo" || it.tag == filter) }
         news.forEach { out += newsRow(host, it) }
         if (news.isEmpty()) out += block("empty") { ctx -> ctx.emptyNote(if (repo.news().updated <= 0) (if (repo.offline) "Sin conexión." else "Cargando las noticias…") else "No hay noticias con este filtro.") }

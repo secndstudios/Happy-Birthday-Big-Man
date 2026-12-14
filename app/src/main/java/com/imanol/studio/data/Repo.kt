@@ -320,14 +320,38 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
 
 /** Filtros que dependen de los Ajustes: fuentes activadas, equipos y política española. */
 object NewsFilter {
-    private val SOURCE_KEYS = mapOf(
-        "piratas" to "sP", "acb" to "sAcb", "euroliga" to "sEl", "nba" to "sNba",
-        "expansion" to "sExp", "cincodias" to "sCd", "bbcmundo" to "sBbc",
-    )
+    /** Interruptores de las fuentes de baloncesto y del Alavés. */
+    private val SOURCE_KEYS = mapOf("piratas" to "sP", "elcorreo" to "sCorreo")
 
-    fun apply(items: List<NewsItem>, prefs: Prefs): List<NewsItem> = items.filter { n ->
+    fun apply(items: List<NewsItem>, prefs: Prefs): List<NewsItem> {
+        val econ = prefs.econSources.toSet()
+        return items.filter { n -> keep(n, prefs, econ) }
+    }
+
+    private fun keep(n: NewsItem, prefs: Prefs, econ: Set<String>): Boolean {
         val key = SOURCE_KEYS[n.sourceId]
-        (key == null || prefs.on(key)) && !(n.politics && prefs.on("noPol")) &&
+        // Economía: solo las fuentes elegidas. Las de otro idioma, solo si ya vienen traducidas.
+        if (n.section == "econ" && n.sourceId !in econ) return false
+        if (n.lang != "es" && n.original == null) return false
+        return (key == null || prefs.on(key)) && !(n.politics && prefs.on("noPol")) &&
             !(n.team == "baskonia" && !prefs.on("favB")) && !(n.team == "alaves" && !prefs.on("favA"))
     }
+
+    /** Catálogo de fuentes de economía (las mismas que lee el servidor). */
+    class Source(val id: String, val name: String, val country: String, val lang: String)
+
+    val ECON_SOURCES = listOf(
+        Source("expansion", "Expansión", "España", "es"),
+        Source("cincodias", "Cinco Días", "España", "es"),
+        Source("elpais", "El País Economía", "España", "es"),
+        Source("bloomberg", "Bloomberg", "Estados Unidos", "en"),
+        Source("ft", "Financial Times", "Reino Unido", "en"),
+        Source("economist", "The Economist", "Reino Unido", "en"),
+        Source("wsj", "The Wall Street Journal", "Estados Unidos", "en"),
+        Source("nikkei", "Nikkei Asia", "Japón", "en"),
+        Source("handelsblatt", "Handelsblatt", "Alemania", "de"),
+        Source("lemonde", "Le Monde Économie", "Francia", "fr"),
+    )
+
+    val LANG_NAME = mapOf("es" to "español", "en" to "inglés", "de" to "alemán", "fr" to "francés")
 }

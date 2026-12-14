@@ -485,3 +485,62 @@ class PlayerScreen(host: Host, private val id: String) : Screen(host) {
             .joinToString(" · ")
     }
 }
+
+// =====================================================================
+// Fuentes de noticias de economía (buscador)
+// =====================================================================
+
+/** Acceso a las fuentes elegidas: «Fuentes de economía (2): Expansión, Cinco Días ›». */
+fun android.content.Context.sourcesLink(host: Host): View {
+    val chosen = com.imanol.studio.data.NewsFilter.ECON_SOURCES.filter { it.id in host.prefs.econSources }
+    return hbox(14).apply {
+        background = GlassDrawable(dpf(14f))
+        minimumHeight = dp(64)
+        pad(16, 12)
+        val t = vbox(2)
+        t.add(text("Fuentes de economía (${chosen.size})", 1f, Weight.BOLD))
+        t.add(text(chosen.joinToString(", ") { it.name }.ifEmpty { "Ninguna elegida" }, 0.75f, color = Look.muted, lines = 2))
+        add(t, 0, WRAP, 1f)
+        add(text("›", 1.4f, Weight.BOLD, Look.muted), WRAP, WRAP)
+        onTap("Elegir las fuentes de noticias de economía. Ahora: " + chosen.joinToString(", ") { it.name }) { host.go(Route(Route.FUENTES)) }
+    }
+}
+
+class SourcesScreen(host: Host) : Screen(host) {
+    override val title = "Fuentes"
+    override val tab = 3
+    private var query = ""
+
+    override fun rows(): List<Row> {
+        val out = ArrayList<Row>()
+        val all = com.imanol.studio.data.NewsFilter.ECON_SOURCES
+        out += block("label", version = 1) { ctx -> ctx.text("Periódicos de economía fiables de todo el mundo. Los que no están en español se traducen solos.", 0.85f, color = Look.muted).apply { setLineSpacing(0f, 1.35f) } }
+        out += searchInput("q", "Busca por nombre, país o idioma", "Buscar fuentes de noticias") { query = it; host.refresh() }
+        val q = Fmt.norm(query.trim())
+        val langName = com.imanol.studio.data.NewsFilter.LANG_NAME
+        fun matches(s: com.imanol.studio.data.NewsFilter.Source) = q.isEmpty() || Fmt.norm(s.name + " " + s.country + " " + (langName[s.lang] ?: "")).contains(q)
+        val mine = prefs.econSources
+        val chosen = all.filter { it.id in mine && matches(it) }
+        val others = all.filter { it.id !in mine && matches(it) }
+        out += block("mine-t", gapDp = 18) { ctx -> ctx.text("Mis fuentes (${mine.size})", 0.85f, Weight.BOLD, Look.muted).apply { accessibilityHeading() } }
+        chosen.forEachIndexed { i, s -> out += sourceRow(s, i, true) }
+        if (mine.isEmpty()) out += block("none") { ctx -> ctx.note("No tienes ninguna: en Economía no saldrán noticias.", 0.85f) }
+        if (others.isNotEmpty()) {
+            out += block("all-t", gapDp = 18) { ctx -> ctx.text(if (q.isEmpty()) "Más fuentes" else "Resultados", 0.85f, Weight.BOLD, Look.muted).apply { accessibilityHeading() } }
+            others.forEachIndexed { i, s -> out += sourceRow(s, i, false) }
+        }
+        if (chosen.isEmpty() && others.isEmpty()) out += block("nores") { ctx -> ctx.note("No hay fuentes con esa búsqueda.", 0.85f) }
+        return out
+    }
+
+    private fun sourceRow(s: com.imanol.studio.data.NewsFilter.Source, i: Int, on: Boolean): Row {
+        val lang = com.imanol.studio.data.NewsFilter.LANG_NAME[s.lang] ?: s.lang
+        val sub = s.country + if (s.lang == "es") " · en español" else " · en $lang, traducido"
+        return pickRow("src:${s.id}:$on", i, Fmt.initials(s.name), s.name, sub, null, on, if (on) "Quitar" else "Añadir",
+            if (on) "Quitar ${s.name}" else "Añadir ${s.name}", "${s.name}. $sub" to {}) {
+            prefs.econSources = if (on) prefs.econSources - s.id else prefs.econSources + s.id
+            host.say(if (on) "${s.name}, quitada." else "${s.name}, añadida. Sus noticias ya salen en Economía.")
+            host.refresh()
+        }
+    }
+}

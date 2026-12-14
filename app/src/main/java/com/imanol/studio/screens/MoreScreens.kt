@@ -379,8 +379,7 @@ class SettingsScreen(host: Host) : Screen(host) {
             T("hMarkets", "Bolsa"), T("hTiles", "Atajos"), T("hLatest", "Lo último"), T("hQuote", "Frase del día"),
         ),
         "Fuentes de noticias" to listOf(
-            T("sP", "Piratas del Basket"), T("sAcb", "ACB"), T("sEl", "Euroliga"), T("sNba", "NBA en español"),
-            T("sExp", "Expansión"), T("sCd", "Cinco Días"), T("sBbc", "BBC Mundo"),
+            T("sP", "Piratas del Basket", "Baloncesto"), T("sCorreo", "El Correo", "Noticias del Alavés"),
             T("noPol", "Ocultar política española", "En la sección de economía"),
         ),
         "Barra de pestañas" to listOf(T("navNames", "Nombres bajo los iconos", "Por si algún icono no se entiende", Effect.RESTYLE)),
@@ -411,6 +410,7 @@ class SettingsScreen(host: Host) : Screen(host) {
         choice("refresh", listOf("Cada 15 min", "Cada 30 min", "Cada hora"), mins.indexOf(prefs.refreshMinutes).coerceAtLeast(0)) { prefs.refreshMinutes = mins[it]; host.refresh() }
         groups.forEach { (g, items) ->
             header(g, g)
+            if (g == "Fuentes de noticias") out += block("econ-src", gapDp = 8) { ctx -> ctx.sourcesLink(host) }
             items.forEach { t ->
                 out += block("t:${t.key}", gapDp = 8, version = "fija") { ctx ->
                     ctx.switchRow(t.label, t.sub, prefs.on(t.key)) { on ->

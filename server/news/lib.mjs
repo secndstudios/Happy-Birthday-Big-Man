@@ -85,6 +85,7 @@ export function toItems(src, entries) {
     section: src.section,
     team: src.team || (src.section === 'basket' && /baskonia/i.test(e.title) ? 'baskonia' : null),
     image: e.image,
-    pol: src.section === 'econ' && isSpanishPolitics(e.title),
+    lang: src.lang || 'es',
+    pol: src.section === 'econ' && (src.lang || 'es') === 'es' && isSpanishPolitics(e.title),
   }));
 }

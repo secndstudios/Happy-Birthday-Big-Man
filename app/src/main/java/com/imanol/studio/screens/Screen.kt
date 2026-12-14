@@ -53,6 +53,7 @@ data class Route(val name: String, val arg: String = "") {
         const val GUARDADOS = "guardados"
         const val LECTOR = "lector"
         const val AJUSTES = "ajustes"
+        const val FUENTES = "fuentes"
     }
 }
 

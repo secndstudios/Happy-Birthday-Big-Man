@@ -13,6 +13,10 @@ data class NewsItem(
     val team: String?,
     val image: String?,
     val politics: Boolean,
+    /** Idioma original de la fuente (es, en, de, fr). */
+    val lang: String = "es",
+    /** Titular original si se ha traducido al español. */
+    val original: String? = null,
 )
 
 data class Video(
