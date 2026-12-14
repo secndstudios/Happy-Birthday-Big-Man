@@ -272,6 +272,23 @@ class SportsScreen(host: Host, initial: String) : Screen(host) {
             val whenText = if (played) "Final" else Fmt.matchTime(f.time)
             com.imanol.studio.ui.TickerView.Item("p", f.comp, score, whenText, if (played) Look.muted else Look.down, "${f.comp}: $score, $whenText")
         }) { host.go(Route(Route.PARTIDOS)) }
+        // Radio Vitoria, para escuchar los partidos en directo y gratis.
+        out += block("radio") { ctx ->
+            ctx.hbox(14).apply {
+                background = GlassDrawable(dpf(16f))
+                minimumHeight = dp(72)
+                pad(16, 12)
+                add(ctx.icon(R.drawable.ic_radio, 40, Look.bg).apply {
+                    background = rounded(Look.ink, 22); setPadding(dp(8), dp(8), dp(8), dp(8))
+                }, dp(44), dp(44))
+                val t = ctx.vbox(2)
+                t.add(ctx.text("Radio Vitoria", 1f, Weight.BOLD))
+                t.add(ctx.text("Escucha los partidos en directo, gratis", 0.75f, color = Look.muted))
+                add(t, 0, WRAP, 1f)
+                add(LiveDot(ctx), dp(10), dp(10))
+                onTap("Radio Vitoria. Escuchar los partidos en directo") { openRadio(host) }
+            }
+        }
         out += block("players") { ctx -> ctx.myPlayersCard(host) }
         if (filter == "alaves") out += block("ala-fixtures") { ctx -> ctx.fixturesCard(host, "alaves", "Próximos partidos del Alavés", 4) }
         val news = filteredNews(host).filter { n ->

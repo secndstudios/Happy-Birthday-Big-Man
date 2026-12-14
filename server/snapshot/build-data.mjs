@@ -44,7 +44,29 @@ await step('live', async () => {
 
 await step('players', async () => {
   await save('players-baskonia.json', { updated: iso(), teams: [{ team: 'baskonia', sport: 'basket', club: 'Baskonia', players: await EL.fetchPeople(season) }] });
-  await save('players-alaves.json', { updated: iso(), teams: [{ team: 'alaves', sport: 'football', club: 'Alavés', manual: true, players: ALAVES_ROSTER }] });
+  // Fotos del Alavés: TheSportsDB (base de datos abierta, clave gratuita), buscando a cada jugador por su nombre.
+  // Se renuevan una vez a la semana; mientras, se reutilizan las que ya había.
+  const old = await prev('players-alaves.json');
+  const oldPhotos = Object.fromEntries((old?.teams?.[0]?.players || []).filter((p) => p.photo).map((p) => [p.id, p.photo]));
+  const fresh = !old?.photosAt || now - Date.parse(old.photosAt) > 7 * 86400e3;
+  const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const players = [];
+  for (const p of ALAVES_ROSTER) {
+    let photo = oldPhotos[p.id] || null;
+    if (fresh) {
+      try {
+        // Algunos jugadores tienen otro nombre en TheSportsDB.
+        const ALIAS = { 'al-jonny': 'Jonny Otto' };
+        const r = await fetch('https://www.thesportsdb.com/api/v1/json/123/searchplayers.php?p=' + encodeURIComponent(ALIAS[p.id] || p.name), { headers: { 'User-Agent': 'StudioApp/1.0 (regalo personal)' } });
+        const list = (await r.json()).player || [];
+        const hit = list.find((x) => /alav/i.test(norm(x.strTeam || ''))) || null;
+        photo = hit?.strCutout || hit?.strThumb || photo;
+      } catch {}
+      await new Promise((res) => setTimeout(res, 2500)); // sin pasar de su límite de peticiones por minuto
+    }
+    players.push({ ...p, photo });
+  }
+  await save('players-alaves.json', { updated: iso(), photosAt: fresh ? iso() : old.photosAt, teams: [{ team: 'alaves', sport: 'football', club: 'Alavés', manual: true, players }] });
 });
 
 // Medias de la temporada: solo se recalculan cuando hay un partido jugado más.

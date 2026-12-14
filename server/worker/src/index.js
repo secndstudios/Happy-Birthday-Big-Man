@@ -99,7 +99,12 @@ async function route(url, env, ctx) {
 
   if (p === '/players') {
     const team = q.get('team') || 'baskonia';
-    if (team === 'alaves') return json({ teams: [{ team: 'alaves', sport: 'football', club: 'Alavés', manual: true, players: ALAVES_ROSTER }] }, 200, 3600);
+    if (team === 'alaves') {
+      // Con las fotos que busca GitHub Actions cada semana; si no hay copia, la plantilla sin fotos.
+      const r = await cached(ctx, 'alaves-copy', 3600, () => fetch(env.PAGES_URL + '/api/players-alaves.json').then((x) => { if (!x.ok) throw new Error('HTTP ' + x.status); return x.json(); }))
+        .catch(() => ({ data: { teams: [{ team: 'alaves', sport: 'football', club: 'Alavés', manual: true, players: ALAVES_ROSTER }] } }));
+      return json({ teams: r.data.teams }, 200, 3600);
+    }
     const season = EL.seasonCode();
     const r = await cached(ctx, 'el-people-' + season, 86400, () => EL.fetchPeople(season).then((players) => ({ players })));
     return json({ updated: new Date(r.at).toISOString(), teams: [{ team: 'baskonia', sport: 'basket', club: 'Baskonia', players: r.data.players }] }, 200, 3600);

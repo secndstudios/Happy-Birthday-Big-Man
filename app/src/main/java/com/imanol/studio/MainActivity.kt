@@ -563,7 +563,6 @@ class MainActivity : Activity(), Host {
         info.add(text(v.title, 0.95f, com.imanol.studio.ui.Weight.MEDIUM, lines = if (big) 1 else 2))
         card.add(info)
         val actions = hbox(8).apply { setPadding(dp(if (big) 12 else 0), 0, dp(if (big) 12 else 0), 0) }
-        actions.add(button(if (big) "Reducir" else "Agrandar", com.imanol.studio.ui.Btn.GLASS, 0.8f, 48) { showVideo(v, !big) }, 0, WRAP, 1f)
         actions.add(button("YouTube", com.imanol.studio.ui.Btn.GLASS, 0.8f, 48) { closePopup(false); openInYouTube(v.id) }
             .apply { contentDescription = "Abrir en la app de YouTube" }, 0, WRAP, 1f)
         actions.add(button("Cerrar", com.imanol.studio.ui.Btn.PRIMARY, 0.8f, 48) { closePopup(true) }, 0, WRAP, 1f)

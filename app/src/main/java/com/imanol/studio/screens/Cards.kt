@@ -277,7 +277,8 @@ fun Context.playerAvatar(host: Host, p: Player, sizeDp: Int, em: Float = 0.75f):
         background = com.imanol.studio.ui.rounded(Look.avatarBg, sizeDp / 2)
         clipToOutline = true
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        Images.load(this, photo, dp(sizeDp * 2))
+        // Las fotos son recortes con fondo transparente: se cargan con transparencia.
+        Images.load(this, photo, dp(sizeDp * 2), alpha = true)
     }
 }
 
