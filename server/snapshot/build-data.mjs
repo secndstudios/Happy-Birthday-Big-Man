@@ -51,18 +51,23 @@ await step('players', async () => {
   const fresh = !old?.photosAt || now - Date.parse(old.photosAt) > 7 * 86400e3;
   const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const players = [];
+  let asked = 0;
   for (const p of ALAVES_ROSTER) {
     let photo = oldPhotos[p.id] || null;
-    if (fresh) {
+    // Cada semana se renuevan todas; y en cada pasada se buscan otra vez las que falten (como mucho 6, despacio).
+    if ((fresh || !photo) && asked < (fresh ? 19 : 6)) {
+      asked++;
       try {
         // Algunos jugadores tienen otro nombre en TheSportsDB.
         const ALIAS = { 'al-jonny': 'Jonny Otto' };
         const r = await fetch('https://www.thesportsdb.com/api/v1/json/123/searchplayers.php?p=' + encodeURIComponent(ALIAS[p.id] || p.name), { headers: { 'User-Agent': 'StudioApp/1.0 (regalo personal)' } });
-        const list = (await r.json()).player || [];
-        const hit = list.find((x) => /alav/i.test(norm(x.strTeam || ''))) || null;
-        photo = hit?.strCutout || hit?.strThumb || photo;
+        if (r.ok) {
+          const list = (await r.json()).player || [];
+          const hit = list.find((x) => /alav/i.test(norm(x.strTeam || ''))) || null;
+          photo = hit?.strCutout || hit?.strThumb || photo;
+        }
       } catch {}
-      await new Promise((res) => setTimeout(res, 2500)); // sin pasar de su límite de peticiones por minuto
+      await new Promise((res) => setTimeout(res, 4000)); // sin pasar de su límite de peticiones por minuto
     }
     players.push({ ...p, photo });
   }
