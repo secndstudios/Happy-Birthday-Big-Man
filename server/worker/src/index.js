@@ -2,7 +2,7 @@
 import { cached, store } from './cache.js';
 import * as EL from './euroleague.js';
 import { football, ALAVES_ROSTER } from './football.js';
-import { fetchQuotes, fetchSeries, fetchSearch, usMarketOpen, PERIODS } from './quotes.js';
+import { fetchQuotes, fetchSeries, fetchSearch, fetchLogo, usMarketOpen, PERIODS } from './quotes.js';
 import { fetchChannelVideos, fetchChannelSearch } from './youtube.js';
 
 const json = (body, status = 200, maxAge = 30) =>
@@ -107,6 +107,14 @@ async function route(url, env, ctx) {
     const ttl = per === '1D' ? (usMarketOpen() ? 900 : 7200) : per === '1S' ? 3600 : 43200;
     const r = await cached(ctx, 's-' + symbol + '-' + per, ttl, () => fetchSeries(env, symbol, per).then((values) => ({ symbol, per, values })));
     return json(out(r), 200, 300);
+  }
+
+  if (p === '/logo') {
+    if (!env.TWELVE_DATA_KEY) return json({ error: 'Falta la clave de Twelve Data' }, 503, 0);
+    const symbol = (q.get('symbol') || '').toUpperCase().slice(0, 20);
+    if (!symbol || symbol.includes('/')) return json({ symbol, url: null }, 200, 86400);
+    const r = await cached(ctx, 'logo-' + symbol, 30 * 86400, () => fetchLogo(env, symbol));
+    return json(r.data, 200, 86400);
   }
 
   if (p === '/symbols') {

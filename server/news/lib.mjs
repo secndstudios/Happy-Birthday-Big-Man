@@ -2,6 +2,17 @@
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
+/** Solo direcciones https que parecen una imagen (Piratas del Basket anuncia páginas, no imágenes). */
+export function isImageUrl(u) {
+  return typeof u === 'string' && u.startsWith('https://') && /[.](jpe?g|png|webp|gif|avif)([?#].*)?$/i.test(u);
+}
+
+/** Imagen de vista previa de un artículo (la misma que se ve al compartir el enlace). */
+export function ogImage(html) {
+  const m = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) || html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
+  return m && isImageUrl(m[1]) ? m[1] : null;
+}
+
 export function decode(s) {
   if (!s) return '';
   return s
@@ -36,7 +47,7 @@ export function parseFeed(xml) {
     const categories = (b.match(/<category[^>]*>[\s\S]*?<\/category>/gi) || []).map((c) => decode(c));
     const image = attr(b, 'media:content', 'url') || attr(b, 'media:thumbnail', 'url') || attr(b, 'enclosure', 'url') || '';
     if (!title || !link || Number.isNaN(time)) continue;
-    out.push({ title, link: link.trim(), time, categories, image: /^https:\/\//.test(image) ? image : null });
+    out.push({ title, link: link.trim(), time, categories, image: isImageUrl(image) ? image : null });
   }
   return out;
 }

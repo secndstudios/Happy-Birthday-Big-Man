@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Atardecer: sol poniéndose, en naranja y morado (por la tarde). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#FF8A3D" android:pathData="M14 32a10 10 0 0 1 20 0z" />
+    <path android:strokeColor="#FF5E62" android:strokeWidth="3" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M24 12v5 M12 18l3 3 M36 18l-3 3 M7 27h4 M37 27h4" />
+    <path android:strokeColor="#B565D9" android:strokeWidth="3" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M5 32h38 M12 38h24" />
+</vector>

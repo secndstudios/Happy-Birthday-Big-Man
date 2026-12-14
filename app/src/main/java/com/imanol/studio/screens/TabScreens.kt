@@ -95,6 +95,7 @@ class HomeScreen(host: Host) : Screen(host) {
     private fun Context.greeting(): View = vbox(2).apply {
         add(text(Fmt.today(), 0.85f, color = Look.muted))
         // Tiene que caber en una línea: min(base × 1,8; 37 sp) y, si aun así no cabe, se reduce.
+        val row = hbox(10)
         val g = com.imanol.studio.ui.FitText(context, 16f).apply {
             text = Fmt.greeting()
             typeface = Look.mono
@@ -104,7 +105,17 @@ class HomeScreen(host: Host) : Screen(host) {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, minOf(Look.base * 1.8f, 37f))
             accessibilityHeading()
         }
-        add(g)
+        row.add(g, 0, WRAP, 1f)
+        // Amanecer por la mañana, atardecer por la tarde y luna por la noche (en color).
+        val h = java.time.LocalTime.now(Fmt.zone).hour
+        val sky = when (h) { in 6..13 -> R.drawable.ic_sunrise; in 14..20 -> R.drawable.ic_sunset; else -> R.drawable.ic_moon }
+        val size = (minOf(Look.base * 1.8f, 37f) * 1.25f).toInt()
+        row.add(android.widget.ImageView(context).apply {
+            setImageResource(sky)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            if (Look.anim) { alpha = 0f; translationY = dpf(6f); animate().alpha(1f).translationY(0f).setStartDelay(200).setDuration(600).start() }
+        }, dp(size), dp(size))
+        add(row)
         if (repo.offline) add(text("Sin conexión: te enseño lo último que tengo guardado.", 0.8f, color = Look.muted).pad(0, 6, 0, 0))
     }
 
@@ -151,28 +162,39 @@ class HomeScreen(host: Host) : Screen(host) {
         }
     }
 
+    /** Escudo de un equipo, sacado de su calendario. */
+    private fun crestOf(team: String, name: String): String? = repo.fixtures().data.firstOrNull { it.team == team }?.let { f ->
+        if (f.home.contains(name)) f.homeCrest else if (f.away.contains(name)) f.awayCrest else null
+    }
+
     private fun Context.tiles(): View {
+        class Tile(val label: String, val icon: Int, val crest: String?, val go: () -> Unit)
         val items = listOf(
-            "Baskonia" to { host.go(Route(Route.DEPORTES, "baskonia")) },
-            "Alavés" to { host.go(Route(Route.DEPORTES, "alaves")) },
-            "Baloncesto" to { host.tab(1) },
-            "Vídeos" to { host.tab(2) },
-            "Economía" to { host.tab(3) },
-            "Partidos" to { host.go(Route(Route.PARTIDOS)) },
+            Tile("Baskonia", R.drawable.ic_tab_deportes, crestOf("baskonia", "Baskonia")) { host.go(Route(Route.DEPORTES, "baskonia")) },
+            Tile("Alavés", R.drawable.ic_tab_deportes, crestOf("alaves", "Alavés")) { host.go(Route(Route.DEPORTES, "alaves")) },
+            Tile("Baloncesto", R.drawable.ic_tab_deportes, null) { host.tab(1) },
+            Tile("Vídeos", R.drawable.ic_tab_videos, null) { host.tab(2) },
+            Tile("Economía", R.drawable.ic_tab_economia, null) { host.tab(3) },
+            Tile("Partidos", R.drawable.ic_calendar, null) { host.go(Route(Route.PARTIDOS)) },
         )
         val grid = vbox(10)
         items.chunked(3).forEach { rowItems ->
             val r = hbox(10)
-            rowItems.forEach { (label, go) ->
-                // Una sola línea: si no cabe (Baloncesto con letra grande), la letra se reduce un poco.
-                val t = text(label, 0.85f, Weight.BOLD, fit = true).apply {
-                    gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
-                    minHeight = dp(88)
-                    pad(8, 10)
+            rowItems.forEach { t ->
+                val cell = vbox(8).apply {
+                    gravity = Gravity.CENTER
+                    minimumHeight = dp(96)
+                    pad(6, 12)
                     background = GlassDrawable(dpf(14f))
-                    onTap(label, go)
+                    // Escudo si es un equipo; si no (o con «Modo ahorro»), un icono de línea.
+                    val logo = crest(host, t.crest, 36) ?: icon(t.icon, 32)
+                    add(logo, dp(36), dp(36))
+                    (logo.layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER_HORIZONTAL
+                    // Una sola línea: si no cabe (Baloncesto con letra grande), la letra se reduce un poco.
+                    add(text(t.label, 0.85f, Weight.BOLD, fit = true).apply { gravity = Gravity.CENTER })
+                    onTap(t.label, t.go)
                 }
-                r.add(t, 0, WRAP, 1f)
+                r.add(cell, 0, WRAP, 1f)
             }
             grid.add(r)
         }
@@ -370,16 +392,17 @@ class MoreScreen(host: Host) : Screen(host) {
     override val tab = 4
 
     override fun rows(): List<Row> {
+        class Item(val label: String, val sub: String, val icon: Int, val go: () -> Unit)
         val items = listOf(
-            Triple("Marcador en directo", "El partido del Baskonia o del Alavés", { host.go(Route(Route.MARCADOR)) }),
-            Triple("Partidos", "Calendario y cómo verlos gratis", { host.go(Route(Route.PARTIDOS)) }),
-            Triple("Jugadores", "Plantillas y estadísticas", { host.go(Route(Route.JUGADORES)) }),
-            Triple("Canales de YouTube", "Elige qué canales ver", { host.go(Route(Route.CANALES)) }),
-            Triple("Mi bolsa", "Busca y fija tus valores", { host.go(Route(Route.MI_BOLSA)) }),
-            Triple("Guardados", "Noticias y vídeos que has guardado", { host.go(Route(Route.GUARDADOS)) }),
-            Triple("Mi curso", "Inversión Racional", { openCourse(host) }),
-            Triple("Buscar", "En todas las noticias", { host.go(Route(Route.BUSCAR)) }),
-            Triple("Ajustes", "Letra, tema, avisos y más", { host.go(Route(Route.AJUSTES)) }),
+            Item("Marcador en directo", "El partido del Baskonia o del Alavés", R.drawable.ic_scoreboard) { host.go(Route(Route.MARCADOR)) },
+            Item("Partidos", "Calendario y cómo verlos gratis", R.drawable.ic_calendar) { host.go(Route(Route.PARTIDOS)) },
+            Item("Jugadores", "Plantillas y estadísticas", R.drawable.ic_person) { host.go(Route(Route.JUGADORES)) },
+            Item("Canales de YouTube", "Elige qué canales ver", R.drawable.ic_tab_videos) { host.go(Route(Route.CANALES)) },
+            Item("Mi bolsa", "Busca y fija tus valores", R.drawable.ic_tab_economia) { host.go(Route(Route.MI_BOLSA)) },
+            Item("Guardados", "Noticias y vídeos que has guardado", R.drawable.ic_bookmark) { host.go(Route(Route.GUARDADOS)) },
+            Item("Mi curso", "Inversión Racional", R.drawable.ic_school) { openCourse(host) },
+            Item("Buscar", "En todas las noticias", R.drawable.ic_search) { host.go(Route(Route.BUSCAR)) },
+            Item("Ajustes", "Letra, tema, avisos y más", R.drawable.ic_settings) { host.go(Route(Route.AJUSTES)) },
         )
         val cake = block("cake") { ctx ->
             android.widget.FrameLayout(ctx).apply {
@@ -392,15 +415,19 @@ class MoreScreen(host: Host) : Screen(host) {
                     android.animation.PropertyValuesHolder.ofFloat("scaleX", 1f, 1.08f), android.animation.PropertyValuesHolder.ofFloat("scaleY", 1f, 1.08f)).apply {
                     duration = 1400; repeatMode = android.animation.ValueAnimator.REVERSE; repeatCount = android.animation.ValueAnimator.INFINITE; start()
                 }
-                onTap("Feliz cumpleaños") { host.go(Route(Route.CUMPLE)) }
+                // Huevo de Pascua: solo la tarta, sin llevar a ningún sitio.
+                contentDescription = "Feliz cumpleaños"
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             }
         }
-        return listOf(cake) + items.mapIndexed { i, (label, sub, go) ->
-            Row(key = "more:$label", kind = "more", gapDp = 10, enter = true, make = { ctx ->
+        return listOf(cake) + items.mapIndexed { i, item ->
+            val label = item.label; val sub = item.sub; val go = item.go
+            Row(key = "more:$label", kind = "more2", gapDp = 10, enter = true, make = { ctx ->
                 ctx.hbox(14).apply {
                     background = GlassDrawable(dpf(14f))
                     minimumHeight = dp(72)
                     pad(16, 14)
+                    add(ctx.icon(R.drawable.ic_tab_mas, 30), dp(30), dp(30))
                     val t = ctx.vbox(2)
                     t.add(ctx.text("", 1.05f, Weight.BOLD))
                     t.add(ctx.text("", 0.75f, color = Look.muted))
@@ -408,7 +435,8 @@ class MoreScreen(host: Host) : Screen(host) {
                     add(ctx.text("›", 1.4f, Weight.BOLD, Look.muted), WRAP, WRAP)
                 }
             }, bind = { v ->
-                val t = (v as LinearLayout).getChildAt(0) as LinearLayout
+                ((v as LinearLayout).getChildAt(0) as android.widget.ImageView).setImageResource(item.icon)
+                val t = v.getChildAt(1) as LinearLayout
                 (t.getChildAt(0) as TextView).text = label
                 (t.getChildAt(1) as TextView).text = sub
                 v.onTap("$label. $sub", go)

@@ -148,20 +148,39 @@ fun changeText(q: Quote, inPoints: Boolean): String = if (inPoints) Fmt.signed(q
 
 fun spokenQuote(q: Quote): String = q.name + ", " + Fmt.price(q.price, q.decimals, q.currency) + ", " + Fmt.pctSpoken(q.pct)
 
+/** Logotipo redondo del valor; si no tiene (fondos, divisas), sus iniciales. */
+fun Context.quoteLogo(host: Host, q: Quote, sizeDp: Int = 38): View {
+    val url = if (host.prefs.on("saver")) null else host.repo.logo(q.id)
+    if (url == null) return text(Fmt.initials(q.name).ifEmpty { q.symbol.take(2) }, 0.7f, Weight.BOLD, mono = true).apply {
+        gravity = Gravity.CENTER
+        background = com.imanol.studio.ui.rounded(Look.avatarBg, sizeDp / 2)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    return ImageView(this).apply {
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        background = com.imanol.studio.ui.rounded(0xFFFFFFFF.toInt(), sizeDp / 2)
+        clipToOutline = true
+        setPadding(dp(5), dp(5), dp(5), dp(5))
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        Images.load(this, url, dp(sizeDp * 2), alpha = true)
+    }
+}
+
 fun Context.quoteRow(host: Host, q: Quote, index: Int): View = hbox(10).apply {
     minimumHeight = dp(68)
     pad(14, 10)
+    add(quoteLogo(host, q), dp(38), dp(38))
     val names = vbox(2)
     names.add(text(q.name, 1f, Weight.BOLD, lines = 1))
     names.add(text(q.full.substringAfter(" · ", q.full), 0.65f, color = Look.muted, lines = 1))
     add(names, 0, WRAP, 1f)
-    // Mini gráfica solo si ya está guardada (no se piden 10 gráficas para no gastar consultas).
-    val line = q.series["1D"]
+    // Minigráfica del día que se dibuja al aparecer (de la copia: no gasta consultas).
+    val line = host.repo.daySeries(q.id)
     if (line != null && line.size > 1) add(LineChartView(context).apply {
-        area = false; strokeDp = 2f; padDp = 3f
+        area = true; strokeDp = 2f; padDp = 3f
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        set(line, Look.changeColor(q.pct))
-    }, dp(54), dp(30))
+        set(line, Look.changeColor(q.pct), animate = true)
+    }, dp(56), dp(32))
     val right = vbox(4).apply { gravity = Gravity.END }
     right.add(text(Fmt.price(q.price, q.decimals, q.currency), 0.9f, Weight.BOLD).apply { gravity = Gravity.END }, WRAP, WRAP)
     right.add(changePill(changeText(q, host.prefs.changeInPoints), q.pct), WRAP, WRAP)

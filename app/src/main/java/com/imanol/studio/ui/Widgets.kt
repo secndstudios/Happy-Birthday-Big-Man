@@ -105,9 +105,9 @@ class LineChartView(ctx: Context) : View(ctx) {
 
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES }
 
-    fun set(v: DoubleArray, c: Int, base: Double? = null) {
+    fun set(v: DoubleArray, c: Int, base: Double? = null, animate: Boolean = Enter.fresh) {
         values = v; color = c; baseline = base
-        if (Look.anim && Enter.fresh) {
+        if (Look.anim && animate) {
             progress = 0f
             ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 1000; startDelay = 100

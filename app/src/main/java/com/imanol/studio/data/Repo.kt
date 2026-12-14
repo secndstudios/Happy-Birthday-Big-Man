@@ -27,6 +27,10 @@ interface Repo {
     fun quotes(): Timed<List<Quote>>
     fun quote(id: String): Quote?
     fun series(id: String, per: String): DoubleArray?
+    /** Logotipo del valor (null si no tiene). */
+    fun logo(id: String): String?
+    /** Gráfica del día de un valor fijado, de la copia de GitHub Pages (no gasta consultas). */
+    fun daySeries(id: String): DoubleArray?
     fun teams(): List<Team>
     fun season(playerId: String): Season?
     fun seasonMissing(playerId: String): Boolean
@@ -186,6 +190,24 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
             org.json.JSONObject().put("values", values).toString()
         }
         return read(key, Parsers::series)
+    }
+
+    override fun logo(id: String): String? {
+        if (id.contains("/")) return null
+        ensure("logos.json", Config.PAGES_URL + "/api/logos.json", 7 * 24 * 60 * min)
+        read("logos.json") { org.json.JSONObject(it).optJSONObject("logos") }?.let { m ->
+            if (m.has(id)) return m.optString(id).ifEmpty { null }.takeIf { !m.isNull(id) }
+        }
+        val key = "logo-" + safe(id)
+        ensure(key, api("/logo?symbol=" + enc(id)), 30 * 24 * 60 * min)
+        return read(key) { org.json.JSONObject(it).optString("url").ifEmpty { null }.takeIf { u -> u != "null" } }
+    }
+
+    override fun daySeries(id: String): DoubleArray? {
+        ensure("series-copy.json", Config.PAGES_URL + "/api/series.json", 30 * min)
+        return read("series-copy.json") { org.json.JSONObject(it).optJSONObject("series") }?.optJSONObject(id)?.optJSONArray("1D")?.let { arr ->
+            DoubleArray(arr.length()) { arr.optDouble(it) }.filter { !it.isNaN() }.toDoubleArray()
+        }
     }
 
     override fun teams(): List<Team> {

@@ -69,6 +69,10 @@ export function usMarketOpen(now = new Date()) {
   return m >= 570 && m < 960;
 }
 
+/** Logotipo de la empresa (Twelve Data). Los índices de fondos y las divisas no siempre tienen. */
+export const fetchLogo = (env, symbol) => getJson(BASE + '/logo?symbol=' + encodeURIComponent(symbol) + '&apikey=' + env.TWELVE_DATA_KEY)
+  .then((j) => ({ symbol, url: j?.url || j?.logo_base || null }));
+
 export const fetchQuotes = (env, symbols) => getJson(BASE + '/quote?symbol=' + encodeURIComponent(symbols.join(',')) + '&apikey=' + env.TWELVE_DATA_KEY).then((j) => mapQuotes(j, symbols));
 export const fetchSeries = (env, symbol, per) => getJson(BASE + '/time_series?symbol=' + encodeURIComponent(symbol) + '&interval=' + PERIODS[per][0] + '&outputsize=' + PERIODS[per][1] + '&apikey=' + env.TWELVE_DATA_KEY).then(mapSeries);
 export const fetchSearch = (env, q) => getJson(BASE + '/symbol_search?symbol=' + encodeURIComponent(q) + '&outputsize=30&apikey=' + env.TWELVE_DATA_KEY).then(mapSearch);

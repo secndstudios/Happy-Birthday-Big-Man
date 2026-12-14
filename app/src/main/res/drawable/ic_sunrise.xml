@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Amanecer: sol naciendo en el horizonte (por la mañana). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#FFC93C" android:pathData="M12 32a12 12 0 0 1 24 0z" />
+    <path android:strokeColor="#FFB020" android:strokeWidth="3" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M24 8v5 M10.5 14.5l3.5 3.5 M37.5 14.5l-3.5 3.5 M5 25h5 M38 25h5" />
+    <path android:strokeColor="#FF7A45" android:strokeWidth="3" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M5 32h38 M12 38h24" />
+</vector>

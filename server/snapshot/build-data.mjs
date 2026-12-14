@@ -3,7 +3,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import * as EL from '../worker/src/euroleague.js';
 import { football, ALAVES_ROSTER } from '../worker/src/football.js';
-import { fetchQuotes, fetchSeries, usMarketOpen, KNOWN, PERIODS } from '../worker/src/quotes.js';
+import { fetchQuotes, fetchSeries, fetchLogo, usMarketOpen, KNOWN, PERIODS } from '../worker/src/quotes.js';
 import { fetchChannelVideos } from '../worker/src/youtube.js';
 
 const env = process.env;
@@ -99,6 +99,18 @@ await step('series', async () => {
     if (values && values.length) { (series[sym] ||= {})[per] = values; fetched[k] = iso(); }
   }
   await save('series.json', { updated: iso(), series, fetched });
+});
+
+// Logotipos de los valores que vienen fijados (no cambian: se piden una vez y se guardan).
+await step('logos', async () => {
+  const old = (await prev('logos.json')) || { logos: {} };
+  const logos = old.logos || {};
+  const missing = Object.keys(KNOWN).filter((s) => !(s in logos) && !s.includes('/'));
+  if (env.TWELVE_DATA_KEY) for (const s of missing.slice(0, Math.max(0, budget))) {
+    const r = await fetchLogo(env, s).catch(() => null);
+    if (r) { logos[s] = r.url; budget--; }
+  }
+  await save('logos.json', { updated: iso(), logos });
 });
 
 // Lista de empresas y fondos de EE. UU. para el buscador de la app (se busca dentro del móvil).

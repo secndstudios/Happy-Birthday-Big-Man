@@ -108,3 +108,13 @@ test('youtube: vídeos de un canal por RSS', () => {
   assert.equal(v[0].channel, 'SergioBasket_vlogs');
   assert.equal(v[0].short, true);
 });
+
+test('noticias: solo imágenes de verdad y la de vista previa del artículo', async () => {
+  const { isImageUrl, ogImage } = await import('../news/lib.mjs');
+  assert.equal(isImageUrl('https://piratasdelbasket.net/154150'), false);
+  assert.equal(isImageUrl('https://piratasdelbasket.net/public/storage/2026/1212/a.jpg'), true);
+  assert.equal(isImageUrl('http://inseguro.com/a.jpg'), false);
+  assert.equal(ogImage('<meta property="og:image" content="https://x.net/foto.webp">'), 'https://x.net/foto.webp');
+  assert.equal(ogImage('<meta content="https://x.net/foto.png" property="og:image" />'), 'https://x.net/foto.png');
+  assert.equal(ogImage('<p>nada</p>'), null);
+});

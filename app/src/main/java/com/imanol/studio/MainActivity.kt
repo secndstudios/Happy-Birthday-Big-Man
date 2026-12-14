@@ -19,7 +19,6 @@ import android.window.OnBackInvokedDispatcher
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.imanol.studio.core.Fmt
-import com.imanol.studio.screens.BirthdayScreen
 import com.imanol.studio.screens.ChannelsScreen
 import com.imanol.studio.screens.EconomyScreen
 import com.imanol.studio.screens.HomeScreen
@@ -254,7 +253,6 @@ class MainActivity : Activity(), Host {
         Route.VIDEOS -> VideosScreen(this)
         Route.ECONOMIA -> EconomyScreen(this)
         Route.MAS -> MoreScreen(this)
-        Route.CUMPLE -> BirthdayScreen(this)
         Route.MARCADOR -> ScoreScreen(this, r.arg)
         Route.PARTIDOS -> MatchesScreen(this)
         Route.VALOR -> QuoteScreen(this, r.arg)

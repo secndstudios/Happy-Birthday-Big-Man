@@ -39,34 +39,6 @@ import com.imanol.studio.ui.title
 import com.imanol.studio.ui.vbox
 
 // =====================================================================
-// Feliz cumpleaños
-// =====================================================================
-
-const val BIRTHDAY_MESSAGE =
-    "Te he hecho esta app para que tengas todo lo tuyo en un solo sitio: el Baskonia, el Alavés, la NBA, tu bolsa y tu curso. " +
-        "Sin anuncios, sin pagar nada y con la letra bien grande.\n\n" +
-        "Gracias por todo, papá. Que cumplas muchos más, y que los celebremos viendo ganar al Baskonia."
-
-class BirthdayScreen(host: Host) : Screen(host) {
-    override val title = "Para ti"
-    override val tab = 4
-    override val topGapDp = 28
-
-    override fun rows(): List<Row> = listOf(
-        block("cumple") { ctx ->
-            ctx.vbox(24).pad(8, 0).apply {
-                add(ImageView(ctx).apply { setImageResource(R.drawable.logo); contentDescription = "Logotipo de Studio" }, dp(88), dp(88))
-                add(ctx.title("Feliz cumpleaños, papá.", 2.2f).apply { accessibilityHeading() })
-                // Borrador del mensaje: Imanol lo revisará.
-                add(ctx.text(BIRTHDAY_MESSAGE, 1f, color = Look.muted).apply { setLineSpacing(0f, 1.4f) })
-                add(ctx.text("Imanol", 1f, Weight.MEDIUM))
-                add(ctx.button("Volver", Btn.PRIMARY, 1.05f, heightDp = 64) { host.back() })
-            }
-        },
-    )
-}
-
-// =====================================================================
 // Marcador en directo
 // =====================================================================
 

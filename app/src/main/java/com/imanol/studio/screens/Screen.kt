@@ -42,7 +42,6 @@ data class Route(val name: String, val arg: String = "") {
         val TABS = listOf(INICIO, DEPORTES, VIDEOS, ECONOMIA, MAS)
 
         // Otras pantallas
-        const val CUMPLE = "cumple"
         const val MARCADOR = "marcador"
         const val PARTIDOS = "partidos"
         const val VALOR = "valor"

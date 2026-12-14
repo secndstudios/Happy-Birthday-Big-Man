@@ -1,6 +1,6 @@
 // Genera public/news.json (unos 30 KB). Lo ejecuta GitHub Actions cada 15 minutos.
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
-import { parseFeed, toItems } from './lib.mjs';
+import { parseFeed, toItems, ogImage } from './lib.mjs';
 import { SOURCES } from './sources.mjs';
 
 const UA = 'StudioNews/1.0 (+https://github.com) regalo personal';
@@ -27,5 +27,21 @@ for (const src of SOURCES) {
 }
 const seen = new Set();
 const unique = items.filter((i) => !seen.has(i.id) && seen.add(i.id)).sort((a, b) => b.time.localeCompare(a.time));
+
+// Noticias sin imagen válida: se coge la de vista previa del artículo (og:image). Una sola vez por noticia:
+// se reutiliza la que ya había, y como mucho 25 peticiones nuevas por pasada, despacio.
+const known = new Map(previous.filter((p) => p.image).map((p) => [p.id, p.image]));
+let asked = 0;
+for (const item of unique) {
+  if (item.image) continue;
+  if (known.has(item.id)) { item.image = known.get(item.id); continue; }
+  if (asked >= 25) continue;
+  asked++;
+  try {
+    const res = await fetch(item.link, { headers: { 'User-Agent': UA, Accept: 'text/html' }, signal: AbortSignal.timeout(10000) });
+    if (res.ok) item.image = ogImage((await res.text()).slice(0, 200000));
+  } catch {}
+  await new Promise((r) => setTimeout(r, 400));
+}
 await writeFile(new URL('news.json', out), JSON.stringify({ generated: new Date().toISOString(), items: unique }));
 console.log(JSON.stringify(status, null, 1), unique.length, 'noticias');
