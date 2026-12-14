@@ -22,6 +22,7 @@ import com.imanol.studio.ui.add
 import com.imanol.studio.ui.block
 import com.imanol.studio.ui.button
 import com.imanol.studio.ui.card
+import com.imanol.studio.ui.chipRow
 import com.imanol.studio.ui.dp
 import com.imanol.studio.ui.dpf
 import com.imanol.studio.ui.hbox
@@ -49,6 +50,7 @@ class QuoteScreen(host: Host, private val id: String) : Screen(host) {
     override val title: String get() = repo.quote(id)?.name ?: "Valor"
     override val tab = 3
     private var period = "1D"
+    private var comparing = false
 
     override fun rows(): List<Row> {
         val q = repo.quote(id) ?: return listOf(block("none") { ctx -> ctx.emptyNote(when {
@@ -83,17 +85,43 @@ class QuoteScreen(host: Host, private val id: String) : Screen(host) {
                 add(ctx.segmented(listOf("Día", "Semana", "Mes", "Año"), opts.indexOf(period), heightDp = 48, radiusDp = 9) {
                     period = opts[it]; host.refresh()
                 }.pad(0, 12, 0, 8))
-                if (ser != null && ser.size > 1) {
-                    add(LineChartView(ctx).apply {
-                        set(ser, color, if (period == "1D") q.prevClose else null)
-                        contentDescription = "Gráfica de ${q.name} $perWord: ${Fmt.pctSpoken(perChange)}"
-                    }, LinearLayout.LayoutParams.MATCH_PARENT, dp(170))
+                val sym = this@QuoteScreen.id
+                val cd = repo.candles(sym, period)
+                if (cd != null && cd.size > 1) {
+                    // Comparar con el mercado: el S&P 500 (o, para el propio S&P 500, el Nasdaq 100).
+                    val cmpId = if (sym == "SPY") "QQQ" else "SPY"
+                    val cmpName = if (sym == "SPY") "Nasdaq 100" else "S&P 500"
+                    val cmp = if (comparing) repo.candles(cmpId, period) else null
+                    add(com.imanol.studio.ui.ProChart(ctx).apply {
+                        data = cd; this.color = color; decimals = q.decimals
+                        baseline = if (period == "1D") q.prevClose else null
+                        candles = prefs.on("chartCandles"); averages = prefs.on("chartAvg")
+                        compare = cmp; compareName = cmpName
+                        contentDescription = "Gráfica de ${q.name} $perWord: ${Fmt.pctSpoken(perChange)}. Desliza el dedo para ver cada punto."
+                        show(com.imanol.studio.ui.Enter.fresh)
+                    }, LinearLayout.LayoutParams.MATCH_PARENT, dp(210))
                     val axis = ctx.hbox().pad(0, 4, 0, 0)
                     val (from, to) = mapOf("1D" to ("Apertura" to "Ahora"), "1S" to ("Hace una semana" to "Hoy"), "1M" to ("Hace un mes" to "Hoy"), "1A" to ("Hace un año" to "Hoy"))[period]!!
                     axis.add(ctx.text(from, 0.7f, color = Look.muted), 0, WRAP, 1f)
                     axis.add(ctx.text(to, 0.7f, color = Look.muted).apply { gravity = Gravity.END }, 0, WRAP, 1f)
                     axis.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                     add(axis)
+                    // Herramientas: tres interruptores sencillos (se recuerdan, salvo la comparación).
+                    val tools = listOf(
+                        Triple("Velas", prefs.on("chartCandles"), { prefs.set("chartCandles", !prefs.on("chartCandles")); host.refresh() }),
+                        Triple("Medias", prefs.on("chartAvg"), { prefs.set("chartAvg", !prefs.on("chartAvg")); host.refresh() }),
+                        Triple("vs $cmpName", comparing, { comparing = !comparing; host.refresh() }),
+                    )
+                    add(ctx.chipRow(tools).apply { setPadding(0, dp(10), 0, dp(2)) })
+                    val help = when {
+                        comparing && cmp == null -> "Cargando el $cmpName…"
+                        comparing -> "Comparación en %: ${q.name} (en color) frente al $cmpName (en gris), desde el principio del periodo."
+                        prefs.on("chartCandles") && prefs.on("chartAvg") -> "Velas: verde si cerró por encima de la apertura y roja si no. Medias móviles de 10 y 20 periodos."
+                        prefs.on("chartCandles") -> "Velas: cada barra es un periodo; verde si cerró por encima de la apertura y roja si no."
+                        prefs.on("chartAvg") -> "Medias móviles de 10 y 20 periodos: si el precio está por encima, la tendencia es alcista."
+                        else -> "Desliza el dedo por la gráfica para ver el precio de cada momento."
+                    }
+                    add(ctx.note(help, 0.7f).pad(0, 6, 0, 0))
                 } else {
                     add(ctx.text(when {
                         repo.workerBlocked && this@QuoteScreen.id !in prefs.pins -> "La gráfica no se puede ver ahora: el servidor está bloqueado (partidos de LaLiga). Prueba más tarde."

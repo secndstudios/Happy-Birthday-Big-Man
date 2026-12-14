@@ -206,6 +206,22 @@ object Parsers {
         SymbolHit(id, r.str("name") ?: id, r.str("full") ?: "", r.str("kind") ?: "us")
     }
 
+    /** Velas si el servidor las da; si no (datos antiguos), velas planas con el cierre. */
+    fun candles(json: String): Candles {
+        val root = JSONObject(json)
+        val arr = root.optJSONArray("candles")
+        if (arr != null && arr.length() > 1) {
+            val rows = (0 until arr.length()).mapNotNull { arr.optJSONArray(it) }.filter { it.length() >= 5 && !it.optDouble(4).isNaN() }
+            return Candles(Array(rows.size) { rows[it].optString(0) },
+                DoubleArray(rows.size) { rows[it].optDouble(1).takeIf { v -> !v.isNaN() } ?: rows[it].optDouble(4) },
+                DoubleArray(rows.size) { rows[it].optDouble(2).takeIf { v -> !v.isNaN() } ?: rows[it].optDouble(4) },
+                DoubleArray(rows.size) { rows[it].optDouble(3).takeIf { v -> !v.isNaN() } ?: rows[it].optDouble(4) },
+                DoubleArray(rows.size) { rows[it].optDouble(4) })
+        }
+        val c = series(json)
+        return Candles(Array(c.size) { "" }, c, c, c, c)
+    }
+
     fun series(json: String): DoubleArray {
         val a = JSONObject(json).optJSONArray("values") ?: return DoubleArray(0)
         return DoubleArray(a.length()) { a.optDouble(it) }.filter { !it.isNaN() }.toDoubleArray()

@@ -112,20 +112,22 @@ await step('quotes', async () => {
 await step('series', async () => {
   const old = (await prev('series.json')) || { series: {}, fetched: {} };
   const { series, fetched } = old;
+  const candles = old.candles || {};
   const open = usMarketOpen();
   const jobs = [];
   for (const sym of Object.keys(KNOWN)) for (const per of Object.keys(PERIODS)) {
     const k = sym + '|' + per;
     const every = per === '1D' ? (open ? 60 : 360) * 60e3 : 24 * 3600e3;
-    if (!fetched[k] || now - Date.parse(fetched[k]) > every) jobs.push(k);
+    // Las que aún no tienen velas se piden otra vez.
+    if (!fetched[k] || now - Date.parse(fetched[k]) > every || !old.candles?.[sym]?.[per]) jobs.push(k);
   }
   jobs.sort((a, b) => (Date.parse(fetched[a] || 0) || 0) - (Date.parse(fetched[b] || 0) || 0));
   if (env.TWELVE_DATA_KEY) for (const k of jobs.slice(0, Math.max(0, budget))) {
     const [sym, per] = k.split('|');
-    const values = await fetchSeries(env, sym, per).catch(() => null);
-    if (values && values.length) { (series[sym] ||= {})[per] = values; fetched[k] = iso(); }
+    const r = await fetchSeries(env, sym, per).catch(() => null);
+    if (r && r.values.length) { (series[sym] ||= {})[per] = r.values; (candles[sym] ||= {})[per] = r.candles; fetched[k] = iso(); }
   }
-  await save('series.json', { updated: iso(), series, fetched });
+  await save('series.json', { updated: iso(), series, candles, fetched });
 });
 
 // Logotipos de los valores que vienen fijados (no cambian: se piden una vez y se guardan).

@@ -151,7 +151,7 @@ async function route(url, env, ctx) {
     const symbol = (q.get('symbol') || '').toUpperCase();
     const per = PERIODS[q.get('per')] ? q.get('per') : '1D';
     const ttl = per === '1D' ? (usMarketOpen() ? 900 : 7200) : per === '1S' ? 3600 : 43200;
-    const r = await cached(ctx, 's-' + symbol + '-' + per, ttl, () => fetchSeries(env, symbol, per).then((values) => ({ symbol, per, values })));
+    const r = await cached(ctx, 's2-' + symbol + '-' + per, ttl, () => fetchSeries(env, symbol, per).then((s) => ({ symbol, per, ...s })));
     return json(out(r), 200, 300);
   }
 

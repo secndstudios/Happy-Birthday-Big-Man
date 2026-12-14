@@ -27,6 +27,8 @@ interface Repo {
     fun quotes(): Timed<List<Quote>>
     fun quote(id: String): Quote?
     fun series(id: String, per: String): DoubleArray?
+    /** Lo mismo que series, con apertura, máximo, mínimo y fecha (gráfica de velas). */
+    fun candles(id: String, per: String): Candles?
     /** Logotipo del valor (null si no tiene). */
     fun logo(id: String): String?
     /** Gráfica del día de un valor fijado, de la copia de GitHub Pages (no gasta consultas). */
@@ -187,11 +189,16 @@ class NetRepo(ctx: Context, private val prefs: Prefs) : Repo {
         val key = "series-" + safe(id) + "-" + per
         val ttl = when (per) { "1D" -> 10 * min; "1S" -> 60 * min; else -> 12 * 60 * min }
         ensure(key, api("/series?symbol=" + enc(id) + "&per=" + per), ttl) {
-            val all = org.json.JSONObject(Net.get(Config.PAGES_URL + "/api/series.json")).optJSONObject("series")
-            val values = all?.optJSONObject(id)?.optJSONArray(per) ?: throw IOException("sin copia de $id")
-            org.json.JSONObject().put("values", values).toString()
+            val root = org.json.JSONObject(Net.get(Config.PAGES_URL + "/api/series.json"))
+            val values = root.optJSONObject("series")?.optJSONObject(id)?.optJSONArray(per) ?: throw IOException("sin copia de $id")
+            org.json.JSONObject().put("values", values).put("candles", root.optJSONObject("candles")?.optJSONObject(id)?.optJSONArray(per) ?: org.json.JSONArray()).toString()
         }
         return read(key, Parsers::series)
+    }
+
+    override fun candles(id: String, per: String): Candles? {
+        series(id, per)
+        return entry("series-" + safe(id) + "-" + per)?.let { runCatching { Parsers.candles(it.text) }.getOrNull() }
     }
 
     override fun logo(id: String): String? {

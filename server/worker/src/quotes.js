@@ -50,6 +50,15 @@ export function mapSeries(json) {
   return (json?.values || []).map((v) => n(v.close)).filter((x) => x != null).reverse();
 }
 
+/** Velas: [fecha, apertura, máximo, mínimo, cierre], de la más antigua a la más nueva. */
+export function mapCandles(json) {
+  return (json?.values || [])
+    .map((v) => [v.datetime || '', n(v.open), n(v.high), n(v.low), n(v.close)])
+    .filter((c) => c[4] != null)
+    .map(([t, o, h, l, c]) => [t, o ?? c, h ?? c, l ?? c, c])
+    .reverse();
+}
+
 export function mapSearch(json) {
   return (json?.data || [])
     .filter((d) => d.country === 'United States' || d.instrument_type === 'Physical Currency' || (d.symbol || '').includes('/'))
@@ -74,5 +83,6 @@ export const fetchLogo = (env, symbol) => getJson(BASE + '/logo?symbol=' + encod
   .then((j) => ({ symbol, url: j?.url || j?.logo_base || null }));
 
 export const fetchQuotes = (env, symbols) => getJson(BASE + '/quote?symbol=' + encodeURIComponent(symbols.join(',')) + '&apikey=' + env.TWELVE_DATA_KEY).then((j) => mapQuotes(j, symbols));
-export const fetchSeries = (env, symbol, per) => getJson(BASE + '/time_series?symbol=' + encodeURIComponent(symbol) + '&interval=' + PERIODS[per][0] + '&outputsize=' + PERIODS[per][1] + '&apikey=' + env.TWELVE_DATA_KEY).then(mapSeries);
+export const fetchSeries = (env, symbol, per) => getJson(BASE + '/time_series?symbol=' + encodeURIComponent(symbol) + '&interval=' + PERIODS[per][0] + '&outputsize=' + PERIODS[per][1] + '&apikey=' + env.TWELVE_DATA_KEY)
+  .then((j) => ({ values: mapSeries(j), candles: mapCandles(j) }));
 export const fetchSearch = (env, q) => getJson(BASE + '/symbol_search?symbol=' + encodeURIComponent(q) + '&outputsize=30&apikey=' + env.TWELVE_DATA_KEY).then(mapSearch);

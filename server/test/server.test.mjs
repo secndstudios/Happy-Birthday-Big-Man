@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parseFeed, toItems, isSpanishPolitics } from '../news/lib.mjs';
 import * as EL from '../worker/src/euroleague.js';
 import { mapMatch, toLive, ALAVES_ROSTER } from '../worker/src/football.js';
-import { mapQuotes, mapSeries, mapSearch, usMarketOpen } from '../worker/src/quotes.js';
+import { mapQuotes, mapSeries, mapSearch, mapCandles, usMarketOpen } from '../worker/src/quotes.js';
 import { parseChannelFeed } from '../worker/src/youtube.js';
 
 const fx = (n) => readFileSync(new URL('./fixtures/' + n, import.meta.url), 'utf8');
@@ -94,6 +94,9 @@ test('bolsa (Twelve Data): cotizaciones, gráfica y buscador', () => {
   assert.equal(q[1].kind, 'mat');
   assert.equal(q[1].decimals, 4);
   assert.deepEqual(mapSeries(fj('td_series.json')), [598.5, 600, 603.45]);
+  // Sin apertura/máximo/mínimo en el ejemplo: la vela se queda plana en el cierre.
+  assert.deepEqual(mapCandles(fj('td_series.json'))[2], ['2026-12-11', 603.45, 603.45, 603.45, 603.45]);
+  assert.deepEqual(mapCandles({ values: [{ datetime: 'x', open: '1', high: '3', low: '0.5', close: '2' }] }), [['x', 1, 3, 0.5, 2]]);
   const s = mapSearch(fj('td_search.json'));
   assert.deepEqual(s.map((x) => x.symbol), ['AAPL', 'EUR/USD']);
   assert.equal(usMarketOpen(new Date('2026-12-14T15:00:00Z')), true);

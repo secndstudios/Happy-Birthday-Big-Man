@@ -54,6 +54,11 @@ data class Quote(
 
 data class Player(val id: String, val name: String, val team: String, val pos: String, val photo: String?)
 
+/** Velas de una gráfica: fecha, apertura, máximo, mínimo y cierre de cada punto. */
+class Candles(val t: Array<String>, val o: DoubleArray, val h: DoubleArray, val l: DoubleArray, val c: DoubleArray) {
+    val size get() = c.size
+}
+
 /** Resultado del buscador de valores (sin precio todavía). */
 data class SymbolHit(val id: String, val name: String, val full: String, val kind: String)
 
